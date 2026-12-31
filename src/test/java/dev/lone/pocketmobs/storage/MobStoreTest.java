@@ -17,47 +17,41 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class MobStoreTest
-{
-    @TempDir Path root;
+class MobStoreTest {
     private final byte[] item = {1, 3, 9, 27};
+    @TempDir
+    Path root;
 
-    private Path file(UUID id, String extension)
-    {
+    private Path file(UUID id, String extension) {
         return root.resolve(id.toString().substring(0, 2)).resolve(id + extension);
     }
 
     @Test
-    void reloadRollbackAndCommitArePersistent() throws IOException
-    {
+    void reloadRollbackAndCommitArePersistent() throws IOException {
         MobStore store = new MobStore(root);
         UUID id = store.save(item);
         assertEquals(4, id.version());
         assertArrayEquals(item, new MobStore(root).read(id));
-        try (var claim = store.claim(id))
-        {
+        try (var claim = store.claim(id)) {
             assertArrayEquals(item, claim.data());
             assertFalse(Files.exists(file(id, ".mob")));
             assertThrows(IOException.class, () -> store.read(id));
             assertThrows(IOException.class, () -> store.claim(id));
         }
-        try (var claim = new MobStore(root).claim(id))
-        {
+        try (var claim = new MobStore(root).claim(id)) {
             assertArrayEquals(item, claim.data());
             claim.commit();
             assertThrows(IOException.class, claim::commit);
         }
         assertThrows(IOException.class, () -> new MobStore(root).claim(id));
         assertThrows(IOException.class, () -> store.read(id));
-        try (var entries = Files.list(file(id, ".mob").getParent()))
-        {
+        try (var entries = Files.list(file(id, ".mob").getParent())) {
             assertEquals(0, entries.count());
         }
     }
 
     @Test
-    void abandonedClaimStaysUnavailableEvenIfAnOldCopyAppears() throws IOException
-    {
+    void abandonedClaimStaysUnavailableEvenIfAnOldCopyAppears() throws IOException {
         MobStore store = new MobStore(root);
         UUID id = store.save(item);
         Path available = file(id, ".mob");
@@ -73,13 +67,11 @@ class MobStoreTest
     }
 
     @Test
-    void failedCommitNeverRollsBack() throws IOException
-    {
+    void failedCommitNeverRollsBack() throws IOException {
         MobStore store = new MobStore(root);
         UUID id = store.save(item);
         Path held = file(id, ".claim");
-        try (var claim = store.claim(id))
-        {
+        try (var claim = store.claim(id)) {
             // Make deletion fail portably, including on systems where read-only files are deletable.
             Files.move(held, root.resolve("pending"));
             Files.createDirectory(held);
@@ -92,8 +84,7 @@ class MobStoreTest
     }
 
     @Test
-    void failedRollbackDoesNotOverwriteAnExistingRecord() throws IOException
-    {
+    void failedRollbackDoesNotOverwriteAnExistingRecord() throws IOException {
         MobStore store = new MobStore(root);
         UUID id = store.save(item);
         MobStore.Claim claim = store.claim(id);
@@ -106,8 +97,7 @@ class MobStoreTest
     }
 
     @Test
-    void rejectsMissingCorruptTruncatedOversizedAndSwappedRecords() throws IOException
-    {
+    void rejectsMissingCorruptTruncatedOversizedAndSwappedRecords() throws IOException {
         MobStore store = new MobStore(root);
         UUID id = store.save(item);
         Path available = file(id, ".mob");
@@ -115,8 +105,7 @@ class MobStoreTest
         Files.delete(available);
         assertThrows(IOException.class, () -> store.read(id));
         assertThrows(IOException.class, () -> store.claim(id));
-        for (int offset : new int[]{0, 4, 8, 16, 24, 28, 32})
-        {
+        for (int offset : new int[]{0, 4, 8, 16, 24, 28, 32}) {
             byte[] corrupt = original.clone();
             corrupt[offset] ^= 1;
             reject(store, id, corrupt);
@@ -128,8 +117,7 @@ class MobStoreTest
         reject(store, id, Files.readAllBytes(file(store.save(item), ".mob")));
     }
 
-    private void reject(MobStore store, UUID id, byte[] bytes) throws IOException
-    {
+    private void reject(MobStore store, UUID id, byte[] bytes) throws IOException {
         Path available = file(id, ".mob");
         Files.write(available, bytes);
         assertThrows(IOException.class, () -> store.read(id));
@@ -139,8 +127,7 @@ class MobStoreTest
     }
 
     @Test
-    void enforcesLimitsBeforeWritingAndReportsStorageErrors() throws IOException
-    {
+    void enforcesLimitsBeforeWritingAndReportsStorageErrors() throws IOException {
         MobStore store = new MobStore(root);
         assertThrows(IOException.class, () -> store.save(null));
         assertThrows(IOException.class, () -> store.save(new byte[0]));
@@ -153,8 +140,7 @@ class MobStoreTest
     }
 
     @Test
-    void changedSnapshotCannotSpendReplacement() throws IOException
-    {
+    void changedSnapshotCannotSpendReplacement() throws IOException {
         MobStore store = new MobStore(root);
         UUID id = store.save(item);
         MobStore.Snapshot snapshot = store.snapshot(id);
@@ -166,31 +152,32 @@ class MobStoreTest
         Files.write(file(id, ".mob"), record);
         assertThrows(IOException.class, snapshot::claim);
         assertArrayEquals(changed, store.read(id));
-        try (var claim = store.snapshot(id).claim()) { claim.commit(); }
+        try (var claim = store.snapshot(id).claim()) {
+            claim.commit();
+        }
         assertThrows(IOException.class, snapshot::claim);
     }
 
     @Test
-    void concurrentClaimantsHaveExactlyOneWinner() throws Exception
-    {
+    void concurrentClaimantsHaveExactlyOneWinner() throws Exception {
         UUID id = new MobStore(root).save(item);
         int workers = 12;
         CountDownLatch start = new CountDownLatch(1);
         var futures = new ArrayList<Future<MobStore.Claim>>();
-        try (var executor = Executors.newFixedThreadPool(workers))
-        {
+        try (var executor = Executors.newFixedThreadPool(workers)) {
             for (int i = 0; i < workers; i++)
                 futures.add(executor.submit(() -> {
                     start.await();
-                    try { return new MobStore(root).claim(id); }
-                    catch (IOException denied) { return null; }
+                    try {
+                        return new MobStore(root).claim(id);
+                    } catch (IOException denied) {
+                        return null;
+                    }
                 }));
             start.countDown();
             int successes = 0;
-            for (var future : futures)
-            {
-                try (var claim = future.get(10, TimeUnit.SECONDS))
-                {
+            for (var future : futures) {
+                try (var claim = future.get(10, TimeUnit.SECONDS)) {
                     if (claim == null) continue;
                     assertArrayEquals(item, claim.data());
                     claim.commit();

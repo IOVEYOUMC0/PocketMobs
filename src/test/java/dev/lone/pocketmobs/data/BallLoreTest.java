@@ -7,19 +7,18 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class BallLoreTest
-{
-    private static List<String> plain(List<Component> rendered)
-    {
-        for (Component line : rendered) assertEquals(TextDecoration.State.FALSE, line.decoration(TextDecoration.ITALIC));
+class BallLoreTest {
+    private static List<String> plain(List<Component> rendered) {
+        for (Component line : rendered)
+            assertEquals(TextDecoration.State.FALSE, line.decoration(TextDecoration.ITALIC));
         return rendered.stream().map(PlainTextComponentSerializer.plainText()::serialize).toList();
     }
 
     @Test
-    void emptyTemplateRepeatsTheWholeLineAndUsesTheIssuedMaximum()
-    {
+    void emptyTemplateRepeatsTheWholeLineAndUsesTheIssuedMaximum() {
         var template = new BallLore(List.of("&a{lore-usages}: &f{usages}&7/&f{max-usages}", "",
                 "<yellow>{catch-chance}", "[{catchable-mobs}]"), key -> Component.text("次数"), false);
         var rows = List.<Component>of(Component.text("Pig"), Component.text("Cow"));
@@ -30,8 +29,7 @@ class BallLoreTest
     }
 
     @Test
-    void mobNamesAreLiteralAndDetailsExpandInPlace()
-    {
+    void mobNamesAreLiteralAndDetailsExpandInPlace() {
         var template = new BallLore(List.of("<green>{lore-mob-name}: {mob-name} ({mob-life})",
                 "&7[{mob-details}]", "{usages}/{max-usages}"), key -> Component.text("Name"), true);
         var rows = List.<Component>of(Component.text("Warm"), Component.text("Saddled"));

@@ -10,18 +10,14 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-public class GiveCmd
-{
-    public boolean handle(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args)
-    {
-        if (!sender.hasPermission(Constants.Permissions.ADMIN_GIVE))
-        {
+public class GiveCmd {
+    public boolean handle(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
+        if (!sender.hasPermission(Constants.Permissions.ADMIN_GIVE)) {
             CommandUtils.denied(sender, Constants.Permissions.ADMIN_GIVE);
             return true;
         }
 
-        if (args.length < 3 || args.length > 4)
-        {
+        if (args.length < 3 || args.length > 4) {
             CommandUtils.usage(sender, "/pocketmob give <player> <ball> [amount]");
             return true;
         }
@@ -32,16 +28,14 @@ public class GiveCmd
         int amount = args.length == 4 ? CommandUtils.parseAmount(sender, args[3]) : 1;
 
         Player playerToGive = Bukkit.getPlayerExact(args[1]);
-        if (playerToGive == null)
-        {
+        if (playerToGive == null) {
             sender.sendMessage(Settings.get().lang.getColored("offline-player"));
             return true;
         }
 
         String offline = Settings.get().lang.getColored("offline-player");
         Sched.runAtEntity(playerToGive, () -> {
-            if (!playerToGive.isOnline())
-            {
+            if (!playerToGive.isOnline()) {
                 sender.sendMessage(offline);
                 return;
             }

@@ -64,7 +64,7 @@ world-filter:
     # 是否启用世界黑名单；黑名单优先于白名单。
     enabled: false
     # 禁止使用精灵球功能的世界名称。
-    worlds: []
+    worlds: [ ]
 # 全局精灵球默认效果。单个精灵球可以在 balls.yml 中覆盖这些设置。
 default:
   ball:

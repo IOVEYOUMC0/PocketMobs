@@ -1,7 +1,6 @@
 package dev.lone.pocketmobs.data;
 
-public enum BallEffectType
-{
+public enum BallEffectType {
     CATCH,
     FREE,
     MISSED,

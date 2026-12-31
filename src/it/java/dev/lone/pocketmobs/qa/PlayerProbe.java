@@ -43,8 +43,7 @@ import java.util.logging.Level;
 import static dev.lone.pocketmobs.qa.PocketMobsProbe.referenceId;
 
 /** A loopback client sends the actual use-item packets. Server-side menu events use that player's view. */
-final class PlayerProbe implements Listener
-{
+final class PlayerProbe implements Listener {
     private final JavaPlugin plugin;
     private final Queue<Runnable> steps = new ArrayDeque<>();
     private Player player;
@@ -73,11 +72,12 @@ final class PlayerProbe implements Listener
     private int expectedInteractions;
     private volatile boolean reloading;
 
-    PlayerProbe(JavaPlugin plugin) { this.plugin = plugin; }
+    PlayerProbe(JavaPlugin plugin) {
+        this.plugin = plugin;
+    }
 
     @EventHandler
-    public void join(PlayerJoinEvent event)
-    {
+    public void join(PlayerJoinEvent event) {
         player = event.getPlayer();
         pos = new Location(player.getWorld(), 8.5, 90, 8.5, 0, 0);
         player.setGravity(false);
@@ -88,29 +88,23 @@ final class PlayerProbe implements Listener
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
-    public void track(PlayerInteractEvent event)
-    {
-        if (Ball.is(event.getItem()))
-        {
+    public void track(PlayerInteractEvent event) {
+        if (Ball.is(event.getItem())) {
             interactions++;
             plugin.getLogger().info("PM_CLICK " + event.getAction() + " use=" + event.useItemInHand());
         }
     }
 
     @EventHandler
-    public void launch(ProjectileLaunchEvent event)
-    {
-        if (event.getEntity() instanceof Snowball snowball)
-        {
+    public void launch(ProjectileLaunchEvent event) {
+        if (event.getEntity() instanceof Snowball snowball) {
             launches++;
             lastProjectile = snowball;
-            if (freeze)
-            {
+            if (freeze) {
                 snowball.setGravity(false);
                 snowball.setVelocity(new Vector());
             }
-            if (checkHeadModel)
-            {
+            if (checkHeadModel) {
                 ItemStack model = snowball.getItem();
                 dirtyModel |= model.getType() != Material.PLAYER_HEAD || Ball.is(model) || Ball.hasMob(model)
                         || model.getItemMeta().hasLore();
@@ -122,23 +116,31 @@ final class PlayerProbe implements Listener
         }
     }
 
-    @EventHandler public void protect(MobCatchEvent event)
-    {
+    @EventHandler
+    public void protect(MobCatchEvent event) {
         if (denyCapture) event.setCancelled(true);
         if (removeTarget) event.getTarget().remove();
     }
 
-    @EventHandler public void veto(ProjectileHitEvent event) { if (denyHit) event.setCancelled(true); }
-    @EventHandler public void drop(ItemSpawnEvent event) { if (denyDrops) event.setCancelled(true); }
-    @EventHandler public void protect(MobReleaseEvent event) { if (denyRelease) event.setCancelled(true); }
+    @EventHandler
+    public void veto(ProjectileHitEvent event) {
+        if (denyHit) event.setCancelled(true);
+    }
 
-    private void start()
-    {
-        try
-        {
+    @EventHandler
+    public void drop(ItemSpawnEvent event) {
+        if (denyDrops) event.setCancelled(true);
+    }
+
+    @EventHandler
+    public void protect(MobReleaseEvent event) {
+        if (denyRelease) event.setCancelled(true);
+    }
+
+    private void start() {
+        try {
             String phase = System.getProperty("pocketmobs.restart");
-            if (phase != null)
-            {
+            if (phase != null) {
                 restartChecks(phase);
                 return;
             }
@@ -157,7 +159,10 @@ final class PlayerProbe implements Listener
             pig.setAware(false);
             player.getInventory().setItemInMainHand(qa.getItemStack());
 
-            steps.add(() -> { denyLaunch = true; use(); });
+            steps.add(() -> {
+                denyLaunch = true;
+                use();
+            });
             steps.add(() -> {
                 check(interactions == 1 && launches == 1, "real right click and launch");
                 check(held().equals(qa.getItemStack()), "cancelled launch keeps ball");
@@ -221,19 +226,22 @@ final class PlayerProbe implements Listener
                 plugin.getLogger().info("PM_PROBE_PASS player checks=" + checks + " throws=" + launches);
             });
             runNext();
+        } catch (Throwable t) {
+            fail(t);
         }
-        catch (Throwable t) { fail(t); }
     }
 
-    private void addShopSteps()
-    {
+    private void addShopSteps() {
         steps.add(() -> {
             check(Ball.is(top().getItem(10)), "selectable QA item");
             click(54);
             click(10, ClickType.SHIFT_LEFT);
             click(10);
         });
-        steps.add(() -> { check(top().getItem(49).getType() == Material.EMERALD, "buy icon"); click(49); });
+        steps.add(() -> {
+            check(top().getItem(49).getType() == Material.EMERALD, "buy icon");
+            click(49);
+        });
         steps.add(() -> {
             check(top().getItem(21).getType() == Material.GREEN_STAINED_GLASS_PANE, "confirm icon");
             click(21);
@@ -270,8 +278,7 @@ final class PlayerProbe implements Listener
         });
     }
 
-    private void addReturnSteps()
-    {
+    private void addReturnSteps() {
         steps.add(() -> {
             player.getInventory().clear();
             player.getInventory().setItemInMainHand(qa.getItemStack());
@@ -367,31 +374,31 @@ final class PlayerProbe implements Listener
         });
     }
 
-    private void addReloadSteps()
-    {
+    private void addReloadSteps() {
         steps.add(() -> click(10));
         steps.add(() -> click(49));
         steps.add(() -> {
             check(top().getItem(21).getType() == Material.GREEN_STAINED_GLASS_PANE, "confirmation before reload");
             reloading = true;
             Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
-                try
-                {
+                try {
                     var file = Main.inst.getDataFolder().toPath().resolve("config.yml");
                     String original = Files.readString(file);
-                    try
-                    {
+                    try {
                         var config = new YamlConfiguration();
                         config.load(file.toFile());
                         config.set("storage.mode", "server");
                         config.set("world-filter.whitelist.worlds", java.util.List.of("other_world"));
                         config.save(file.toFile());
                         Main.inst.reloadSettings();
+                    } finally {
+                        Files.writeString(file, original);
                     }
-                    finally { Files.writeString(file, original); }
+                } catch (Throwable t) {
+                    fail(t);
+                } finally {
+                    reloading = false;
                 }
-                catch (Throwable t) { fail(t); }
-                finally { reloading = false; }
             });
         });
         steps.add(() -> {
@@ -409,16 +416,14 @@ final class PlayerProbe implements Listener
         });
     }
 
-    private void arena(boolean active)
-    {
+    private void arena(boolean active) {
         for (int z = 7; z <= 15; z++)
             for (int x = 7; x <= 9; x++)
                 for (int y = 89; y <= 93; y++)
                     pos.getWorld().getBlockAt(x, y, z).setType(active && (y == 89 || z == 15) ? Material.STONE : Material.AIR);
     }
 
-    private ItemStack collectDrop(boolean filledBall, int uses)
-    {
+    private ItemStack collectDrop(boolean filledBall, int uses) {
         var drops = pos.getWorld().getNearbyEntitiesByType(Item.class, pos, 10).stream()
                 .filter(item -> Ball.is(item.getItemStack())).toList();
         check(drops.size() == 1, "exactly one dropped ball, got " + drops.size());
@@ -430,20 +435,17 @@ final class PlayerProbe implements Listener
         return stack;
     }
 
-    private void addGroundSteps()
-    {
+    private void addGroundSteps() {
         // Test both ground return settings. Eliminate random failure for this phase only.
         steps.add(() -> {
             reloading = true;
             Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
-                try
-                {
+                try {
                     var file = Main.inst.getDataFolder().toPath().resolve("balls.yml");
                     var settingsFile = file.resolveSibling("config.yml");
                     String original = Files.readString(file);
                     String originalSettings = Files.readString(settingsFile);
-                    try
-                    {
+                    try {
                         var balls = new YamlConfiguration();
                         balls.load(file.toFile());
                         balls.set("balls.farm_ball.catch-success", 100);
@@ -455,15 +457,15 @@ final class PlayerProbe implements Listener
                         settings.set("logic.ball-behaviour.return-to-inventory.on-free-mob", false);
                         settings.save(settingsFile.toFile());
                         Main.inst.reloadSettings();
-                    }
-                    finally
-                    {
+                    } finally {
                         Files.writeString(file, original);
                         Files.writeString(settingsFile, originalSettings);
                     }
+                } catch (Throwable t) {
+                    fail(t);
+                } finally {
+                    reloading = false;
                 }
-                catch (Throwable t) { fail(t); }
-                finally { reloading = false; }
             });
         });
         steps.add(() -> {
@@ -550,17 +552,14 @@ final class PlayerProbe implements Listener
         });
     }
 
-    private void spawnTarget()
-    {
+    private void spawnTarget() {
         pig = pos.getWorld().spawn(pos.clone().add(0, 1, 4), Pig.class);
         pig.setGravity(false);
         pig.setAware(false);
     }
 
-    private void restartChecks(String phase)
-    {
-        if (phase.equals("seed"))
-        {
+    private void restartChecks(String phase) {
+        if (phase.equals("seed")) {
             player.getInventory().clear();
             player.getInventory().setHeldItemSlot(0);
             spawnTarget();
@@ -590,8 +589,7 @@ final class PlayerProbe implements Listener
         check(id != null, "returned private reference");
         check(Ball.getStoredMobType(held()) == EntityType.PIG && Ball.getUsages(held()) == 3
                 && "farm_ball".equals(Ball.getName(held())), "reference still resolves after restart");
-        if (phase.equals("verify"))
-        {
+        if (phase.equals("verify")) {
             ItemStack copy = held().clone();
             Pig restored = (Pig) Ball.freeMob(held(), pos.clone().add(0, 1, 4));
             check(restored != null && restored.customName().toString().contains("SavedDuringFlight"), "recovered mob released");
@@ -605,74 +603,70 @@ final class PlayerProbe implements Listener
         plugin.getLogger().info("PM_PROBE_PASS " + phase + " checks=" + checks);
     }
 
-    private void addPurchase()
-    {
+    private void addPurchase() {
         steps.add(() -> click(10));
         steps.add(() -> click(49));
         steps.add(() -> click(21));
     }
 
-    private double balance()
-    {
-        try
-        {
+    private double balance() {
+        try {
             return (Double) Main.economy.getClass().getMethod("getBalance", org.bukkit.OfflinePlayer.class)
                     .invoke(Main.economy, player);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
         }
-        catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
-    private void showList()
-    {
+    private void showList() {
         Main.inst.getCommand("pocketmob").execute(player, "pocketmob", new String[]{"recipes"});
     }
 
-    private void click(int slot)
-    {
+    private void click(int slot) {
         click(slot, ClickType.LEFT);
     }
 
-    private void click(int slot, ClickType type)
-    {
+    private void click(int slot, ClickType type) {
         InventoryClickEvent event = new InventoryClickEvent(player.getOpenInventory(), InventoryType.SlotType.CONTAINER,
                 slot, type, type == ClickType.SHIFT_LEFT ? InventoryAction.MOVE_TO_OTHER_INVENTORY : InventoryAction.PICKUP_ALL);
         event.callEvent();
         check(event.isCancelled(), "GUI click cancelled at " + slot);
     }
 
-    private org.bukkit.inventory.Inventory top() { return player.getOpenInventory().getTopInventory(); }
-    private ItemStack held() { return player.getInventory().getItemInMainHand(); }
-    private void use()
-    {
+    private org.bukkit.inventory.Inventory top() {
+        return player.getOpenInventory().getTopInventory();
+    }
+
+    private ItemStack held() {
+        return player.getInventory().getItemInMainHand();
+    }
+
+    private void use() {
         expectedInteractions = interactions + 1;
         nextDelay = 12;
         plugin.getLogger().info("PM_USE_ITEM");
     }
 
-    private void runNext()
-    {
-        try
-        {
-            if (reloading || interactions < expectedInteractions)
-            {
+    private void runNext() {
+        try {
+            if (reloading || interactions < expectedInteractions) {
                 player.getScheduler().execute(plugin, this::runNext, null, 10);
                 return;
             }
             nextDelay = 6;
             steps.remove().run();
             if (!steps.isEmpty()) player.getScheduler().execute(plugin, this::runNext, null, nextDelay);
+        } catch (Throwable error) {
+            fail(error);
         }
-        catch (Throwable error) { fail(error); }
     }
 
-    private void check(boolean condition, String text)
-    {
+    private void check(boolean condition, String text) {
         if (!condition) throw new AssertionError(text);
         checks++;
     }
 
-    private void fail(Throwable error)
-    {
+    private void fail(Throwable error) {
         plugin.getLogger().log(Level.SEVERE, "PM_PROBE_FAIL player after " + checks + " checks", error);
     }
 }

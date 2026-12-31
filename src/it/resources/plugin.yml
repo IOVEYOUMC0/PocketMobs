@@ -3,4 +3,4 @@ version: '1'
 main: dev.lone.pocketmobs.qa.PocketMobsProbe
 api-version: '1.21.5'
 folia-supported: true
-depend: [PocketMobs]
+depend: [ PocketMobs ]

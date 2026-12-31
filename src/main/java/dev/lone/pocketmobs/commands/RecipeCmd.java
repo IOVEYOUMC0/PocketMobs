@@ -27,57 +27,15 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 
-public final class RecipeCmd implements Listener
-{
+public final class RecipeCmd implements Listener {
     private static final int BUY = 49, BACK = 53, CONFIRM = 21, CANCEL = 23;
     private static final int PAGE_SIZE = 45;
-    private enum Screen { LIST, RECIPE, CONFIRM }
 
-    /** Identity and selection live with the open inventory, independent of localized titles. */
-    private static final class Menu implements InventoryHolder
-    {
-        final Screen screen;
-        final Settings settings;
-        final Ball selected;
-        final int page;
-        final Inventory inventory;
-        boolean pending;
-
-        Menu(Screen screen, Settings settings, Ball selected, int page, String title)
-        {
-            this.screen = screen;
-            this.settings = settings;
-            this.selected = selected;
-            this.page = page;
-            inventory = Bukkit.createInventory(this, 54, settings.lang.component(title));
-        }
-
-        @Override
-        public @NotNull Inventory getInventory() { return inventory; }
-    }
-
-    public RecipeCmd()
-    {
+    public RecipeCmd() {
         Bukkit.getPluginManager().registerEvents(this, Main.inst);
     }
 
-    public void cleanup()
-    {
-        HandlerList.unregisterAll(this);
-    }
-
-    public boolean handle(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args)
-    {
-        if (!(sender instanceof Player player)) return true;
-        if (player.hasPermission(Constants.Permissions.USER_RECIPES))
-            showList(player, Settings.get(), 0);
-        else
-            CommandUtils.denied(player, Constants.Permissions.USER_RECIPES);
-        return true;
-    }
-
-    private static ItemStack icon(Material material, Component name, String lore)
-    {
+    private static ItemStack icon(Material material, Component name, String lore) {
         ItemStack stack = new ItemStack(material);
         stack.editMeta(meta -> {
             meta.displayName(name.decoration(TextDecoration.ITALIC, false));
@@ -87,8 +45,7 @@ public final class RecipeCmd implements Listener
         return stack;
     }
 
-    private static void showList(Player player, Settings settings, int page)
-    {
+    private static void showList(Player player, Settings settings, int page) {
         Menu menu = new Menu(Screen.LIST, settings, null, page, "balls");
         List<Ball> balls = settings.balls.balls;
         int first = page * PAGE_SIZE;
@@ -100,14 +57,12 @@ public final class RecipeCmd implements Listener
         player.openInventory(menu.inventory);
     }
 
-    private static boolean canBuy(Player player, Ball ball)
-    {
+    private static boolean canBuy(Player player, Ball ball) {
         return ball != null && Main.economy != null && ball.buyAmount > 0 && ball.buyPrice > 0
                 && Double.isFinite(ball.buyPrice) && player.hasPermission(Constants.Permissions.USER_BUY + "." + ball.name);
     }
 
-    private static void showRecipe(Player player, Settings settings, int page, Ball ball)
-    {
+    private static void showRecipe(Player player, Settings settings, int page, Ball ball) {
         Menu menu = new Menu(Screen.RECIPE, settings, ball, page, "recipe");
         Inventory gui = menu.inventory;
         ItemStack filler = icon(Material.LIGHT_GRAY_STAINED_GLASS_PANE, Component.empty(), null);
@@ -126,8 +81,7 @@ public final class RecipeCmd implements Listener
         player.openInventory(gui);
     }
 
-    private static void showConfirm(Player player, Menu previous)
-    {
+    private static void showConfirm(Player player, Menu previous) {
         Settings settings = previous.settings;
         Menu menu = new Menu(Screen.CONFIRM, settings, previous.selected, previous.page, "confirm-buy");
         menu.inventory.setItem(CONFIRM, icon(Material.GREEN_STAINED_GLASS_PANE, settings.lang.component("confirm"), null));
@@ -135,15 +89,26 @@ public final class RecipeCmd implements Listener
         player.openInventory(menu.inventory);
     }
 
+    public void cleanup() {
+        HandlerList.unregisterAll(this);
+    }
+
+    public boolean handle(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
+        if (!(sender instanceof Player player)) return true;
+        if (player.hasPermission(Constants.Permissions.USER_RECIPES))
+            showList(player, Settings.get(), 0);
+        else
+            CommandUtils.denied(player, Constants.Permissions.USER_RECIPES);
+        return true;
+    }
+
     @EventHandler
-    public void onDrag(InventoryDragEvent event)
-    {
+    public void onDrag(InventoryDragEvent event) {
         if (event.getView().getTopInventory().getHolder(false) instanceof Menu) event.setCancelled(true);
     }
 
     @EventHandler
-    public void onClick(InventoryClickEvent event)
-    {
+    public void onClick(InventoryClickEvent event) {
         if (!(event.getView().getTopInventory().getHolder(false) instanceof Menu menu)) return;
         boolean denied = event.isCancelled();
         event.setCancelled(true);
@@ -159,18 +124,15 @@ public final class RecipeCmd implements Listener
             menu.pending = false;
             if (player.getOpenInventory().getTopInventory().getHolder(false) != menu) return;
             Settings settings = menu.settings;
-            if (settings != Settings.get() || !player.hasPermission(Constants.Permissions.USER_RECIPES))
-            {
+            if (settings != Settings.get() || !player.hasPermission(Constants.Permissions.USER_RECIPES)) {
                 player.closeInventory();
                 return;
             }
-            switch (menu.screen)
-            {
+            switch (menu.screen) {
                 case LIST -> {
                     if (slot == 45 && menu.page > 0) showList(player, settings, menu.page - 1);
                     else if (slot == 53) showList(player, settings, menu.page + 1);
-                    else if (slot < PAGE_SIZE)
-                    {
+                    else if (slot < PAGE_SIZE) {
                         int index = menu.page * PAGE_SIZE + slot;
                         if (index < settings.balls.balls.size())
                             showRecipe(player, settings, menu.page, settings.balls.balls.get(index));
@@ -182,8 +144,7 @@ public final class RecipeCmd implements Listener
                 }
                 case CONFIRM -> {
                     if (slot == CANCEL) showList(player, settings, menu.page);
-                    else if (slot == CONFIRM)
-                    {
+                    else if (slot == CONFIRM) {
                         player.closeInventory();
                         if (settings != Settings.get() || !canBuy(player, menu.selected)) return;
                         ActionBar.send(player, VaultShop.purchase(player, menu.selected, settings.lang));
@@ -191,5 +152,30 @@ public final class RecipeCmd implements Listener
                 }
             }
         }, null);
+    }
+
+    private enum Screen {LIST, RECIPE, CONFIRM}
+
+    /** Identity and selection live with the open inventory, independent of localized titles. */
+    private static final class Menu implements InventoryHolder {
+        final Screen screen;
+        final Settings settings;
+        final Ball selected;
+        final int page;
+        final Inventory inventory;
+        boolean pending;
+
+        Menu(Screen screen, Settings settings, Ball selected, int page, String title) {
+            this.screen = screen;
+            this.settings = settings;
+            this.selected = selected;
+            this.page = page;
+            inventory = Bukkit.createInventory(this, 54, settings.lang.component(title));
+        }
+
+        @Override
+        public @NotNull Inventory getInventory() {
+            return inventory;
+        }
     }
 }

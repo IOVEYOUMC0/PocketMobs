@@ -1,45 +1,36 @@
 package dev.lone.pocketmobs.utils;
 
 import org.bukkit.Location;
-import org.bukkit.entity.Entity;
-import org.bukkit.entity.EntityType;
-import org.bukkit.entity.Monster;
-import org.bukkit.entity.Player;
-import org.bukkit.entity.Villager;
+import org.bukkit.entity.*;
 
 import java.lang.reflect.Method;
 import java.util.UUID;
 
 /** Optional Dominion checks for player throws. Use the API's declared DTO types. */
-public final class DominionProtectionUtils
-{
+public final class DominionProtectionUtils {
     private static final ProtectionHook<Api> DOMINION = new ProtectionHook<>("Dominion", Api::bind);
 
-    private DominionProtectionUtils() {}
+    private DominionProtectionUtils() {
+    }
 
-    public static boolean canCatchMob(Player player, Entity target, Location location)
-    {
+    public static boolean canCatchMob(Player player, Entity target, Location location) {
         return DOMINION.allows(api -> api.allows(player, location, target instanceof Villager,
                 target instanceof Monster, false));
     }
 
-    public static boolean canReleaseMob(Player player, EntityType type, Location location)
-    {
+    public static boolean canReleaseMob(Player player, EntityType type, Location location) {
         return DOMINION.allows(api -> api.allows(player, location, type == EntityType.VILLAGER,
                 isMonster(type), true));
     }
 
-    static boolean isMonster(EntityType type)
-    {
+    static boolean isMonster(EntityType type) {
         Class<?> entity = type.getEntityClass();
         return entity != null && Monster.class.isAssignableFrom(entity);
     }
 
     record Api(Method instance, Method claimAt, Method check, Method owner, Method member, Method group,
-               Method groupFlag, Object animalFlag, Object monsterFlag, Object villagerFlag)
-    {
-        static Api bind(ClassLoader loader) throws ReflectiveOperationException
-        {
+               Method groupFlag, Object animalFlag, Object monsterFlag, Object villagerFlag) {
+        static Api bind(ClassLoader loader) throws ReflectiveOperationException {
             Class<?> api = loader.loadClass("cn.lunadeer.dominion.api.DominionAPI");
             Class<?> flag = loader.loadClass("cn.lunadeer.dominion.api.dtos.flag.PriFlag");
             Class<?> flags = loader.loadClass("cn.lunadeer.dominion.api.dtos.flag.Flags");
@@ -56,8 +47,7 @@ public final class DominionProtectionUtils
         }
 
         boolean allows(Player player, Location location, boolean villager, boolean monster, boolean release)
-                throws ReflectiveOperationException
-        {
+                throws ReflectiveOperationException {
             Object api = instance.invoke(null);
             Object claim = claimAt.invoke(api, location);
             if (claim == null) return true;
@@ -67,8 +57,7 @@ public final class DominionProtectionUtils
         }
 
         // A visitor's ordinary killing privilege alone never permits monster release.
-        boolean mayReleaseMonster(Object api, Object claim, Player player, UUID playerId) throws ReflectiveOperationException
-        {
+        boolean mayReleaseMonster(Object api, Object claim, Player player, UUID playerId) throws ReflectiveOperationException {
             if (playerId.equals(owner.invoke(claim))) return true;
             Object membership = member.invoke(api, claim, player);
             if (membership == null) return false;

@@ -13,19 +13,15 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Contract doubles for the optional integrations. No external plugin is loaded. */
-class ProtectionIntegrationTest
-{
+class ProtectionIntegrationTest {
     private static final UUID OWNER = UUID.randomUUID();
     private static final UUID MEMBER = UUID.randomUUID();
     private static final UUID GUEST = UUID.randomUUID();
 
-    private static ClassLoader classes(Map<String, Class<?>> classes)
-    {
-        return new ClassLoader()
-        {
+    private static ClassLoader classes(Map<String, Class<?>> classes) {
+        return new ClassLoader() {
             @Override
-            public Class<?> loadClass(String name) throws ClassNotFoundException
-            {
+            public Class<?> loadClass(String name) throws ClassNotFoundException {
                 Class<?> type = classes.get(name);
                 if (type == null) throw new ClassNotFoundException(name);
                 return type;
@@ -33,16 +29,8 @@ class ProtectionIntegrationTest
         };
     }
 
-    public static class PetApi
-    {
-        static Object pet;
-        public static PetApi getPetManager() { return new PetApi(); }
-        public Object getPetFromEntity(Entity entity) { return pet; }
-    }
-
     @Test
-    void myPetUsesTheMarkerOrLiveManagerAndRejectsMissingApis() throws Exception
-    {
+    void myPetUsesTheMarkerOrLiveManagerAndRejectsMissingApis() throws Exception {
         var legacy = PetProtection.MyPet.bind(classes(Map.of("de.Keyle.MyPet.api.entity.MyPetBukkitEntity", MobMarker.class)));
         assertSame(MobMarker.class, legacy.marker());
         assertNull(legacy.manager());
@@ -57,30 +45,7 @@ class ProtectionIntegrationTest
         assertThrows(ClassNotFoundException.class, () -> PetProtection.MyPet.bind(classes(Map.of())));
     }
 
-    interface MobMarker {}
-    public record Claim(UUID owner)
-    {
-        public UUID getOwner() { return owner; }
-    }
-    public record Group(boolean enabled)
-    {
-        public boolean getFlagValue(Flag flag) { return flag == Flag.MONSTER_KILLING && enabled; }
-    }
-    public enum Flag { MONSTER_KILLING, VILLAGER_KILLING, ANIMAL_KILLING }
-    public static class Dominion
-    {
-        static final Dominion INSTANCE = new Dominion();
-        Group group;
-        Flag allowed;
-        public static Dominion getInstance() { return INSTANCE; }
-        public Claim getDominion(Location location) { return new Claim(OWNER); }
-        public String getMember(Claim claim, Player player) { return group == null ? null : "member"; }
-        public Group getGroup(String member) { return group; }
-        public boolean checkPrivilegeFlag(Location location, Flag flag, Player player) { return flag == allowed; }
-    }
-
-    private DominionProtectionUtils.Api dominion() throws Exception
-    {
+    private DominionProtectionUtils.Api dominion() throws Exception {
         return DominionProtectionUtils.Api.bind(classes(Map.of(
                 "cn.lunadeer.dominion.api.DominionAPI", Dominion.class,
                 "cn.lunadeer.dominion.api.dtos.flag.PriFlag", Flag.class,
@@ -88,8 +53,7 @@ class ProtectionIntegrationTest
     }
 
     @Test
-    void dominionChecksTheCorrectLivePrivilege() throws Exception
-    {
+    void dominionChecksTheCorrectLivePrivilege() throws Exception {
         var api = dominion();
         Dominion.INSTANCE.allowed = Flag.VILLAGER_KILLING;
         assertTrue(api.allows(null, null, true, false, false));
@@ -102,8 +66,7 @@ class ProtectionIntegrationTest
     }
 
     @Test
-    void dominionMonsterReleaseRequiresOwnerOrPrivilegedGroup() throws Exception
-    {
+    void dominionMonsterReleaseRequiresOwnerOrPrivilegedGroup() throws Exception {
         var api = dominion();
         var plugin = new Dominion();
         Claim claim = new Claim(OWNER);
@@ -115,24 +78,83 @@ class ProtectionIntegrationTest
         assertTrue(api.mayReleaseMonster(plugin, claim, null, MEMBER));
     }
 
-    public static class Home
-    {
-        public static final Home statusManager = new Home();
-        public static final Home playerInfoManager = statusManager;
-        private final Map<UUID, Home> worldIndexes = Map.of(OWNER, this);
-        private final Map<Integer, List<String>> worlds = Map.of(5, List.of("home", "home_nether"));
-        public Home getWorldInfo(String owner, int id) { return owner.equals(OWNER.toString()) && id == 5 ? this : null; }
-        public boolean isMember(String player) { return MEMBER.toString().equals(player); }
-    }
-
     @Test
-    void homeIndexChecksTheCorrectWorldAndMember() throws Exception
-    {
+    void homeIndexChecksTheCorrectWorldAndMember() throws Exception {
         assertTrue(PerfectSelfWorldProtectionUtils.permits(Home.class, GUEST, "world"));
         assertTrue(PerfectSelfWorldProtectionUtils.permits(Home.class, OWNER, "home"));
         assertTrue(PerfectSelfWorldProtectionUtils.permits(Home.class, MEMBER, "home_nether"));
         assertFalse(PerfectSelfWorldProtectionUtils.permits(Home.class, GUEST, "home"));
         assertThrows(NoSuchFieldException.class,
                 () -> PerfectSelfWorldProtectionUtils.permits(Object.class, GUEST, "home"));
+    }
+
+    public enum Flag {MONSTER_KILLING, VILLAGER_KILLING, ANIMAL_KILLING}
+
+    interface MobMarker {
+    }
+
+    public static class PetApi {
+        static Object pet;
+
+        public static PetApi getPetManager() {
+            return new PetApi();
+        }
+
+        public Object getPetFromEntity(Entity entity) {
+            return pet;
+        }
+    }
+
+    public record Claim(UUID owner) {
+        public UUID getOwner() {
+            return owner;
+        }
+    }
+
+    public record Group(boolean enabled) {
+        public boolean getFlagValue(Flag flag) {
+            return flag == Flag.MONSTER_KILLING && enabled;
+        }
+    }
+
+    public static class Dominion {
+        static final Dominion INSTANCE = new Dominion();
+        Group group;
+        Flag allowed;
+
+        public static Dominion getInstance() {
+            return INSTANCE;
+        }
+
+        public Claim getDominion(Location location) {
+            return new Claim(OWNER);
+        }
+
+        public String getMember(Claim claim, Player player) {
+            return group == null ? null : "member";
+        }
+
+        public Group getGroup(String member) {
+            return group;
+        }
+
+        public boolean checkPrivilegeFlag(Location location, Flag flag, Player player) {
+            return flag == allowed;
+        }
+    }
+
+    public static class Home {
+        public static final Home statusManager = new Home();
+        public static final Home playerInfoManager = statusManager;
+        private final Map<UUID, Home> worldIndexes = Map.of(OWNER, this);
+        private final Map<Integer, List<String>> worlds = Map.of(5, List.of("home", "home_nether"));
+
+        public Home getWorldInfo(String owner, int id) {
+            return owner.equals(OWNER.toString()) && id == 5 ? this : null;
+        }
+
+        public boolean isMember(String player) {
+            return MEMBER.toString().equals(player);
+        }
     }
 }
