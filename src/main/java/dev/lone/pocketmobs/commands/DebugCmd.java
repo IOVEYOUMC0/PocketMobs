@@ -3,8 +3,7 @@ package dev.lone.pocketmobs.commands;
 import dev.lone.pocketmobs.Constants;
 import dev.lone.pocketmobs.Settings;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
-import org.bukkit.Material;
+import dev.lone.pocketmobs.data.Ball;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -15,26 +14,28 @@ public class DebugCmd
 {
     public boolean handle(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args)
     {
-        if (!(sender instanceof Player))
-            return true;
-
-        Player player = (Player) sender;
+        if (!(sender instanceof Player player)) return true;
 
         if (player.hasPermission(Constants.Permissions.ADMIN_DEBUG))
         {
             ItemStack heldItem = player.getInventory().getItemInMainHand();
-            if (heldItem == null || heldItem.getType() == Material.AIR)
+            if (heldItem.isEmpty())
             {
-                player.sendMessage(ChatColor.YELLOW + "Hold an item to inspect its NBT data.");
+                player.sendMessage(Settings.get().lang.component("debug-hold-item"));
                 return true;
             }
 
-            Bukkit.getConsoleSender().sendMessage(heldItem.toString());
-            player.sendMessage(ChatColor.GREEN + "NBT data has been printed to the console.");
+            // Avoid writing mob contents, player names or large binary arrays to the log.
+            String summary = heldItem.getType() + " x" + heldItem.getAmount();
+            if (Ball.is(heldItem))
+                summary += " ball=" + Ball.getName(heldItem) + " uses=" + Ball.getUsages(heldItem)
+                        + " filled=" + Ball.hasMob(heldItem) + " bytes=" + heldItem.serializeAsBytes().length;
+            Bukkit.getConsoleSender().sendMessage("[PocketMobs] " + summary);
+            player.sendMessage(Settings.get().lang.component("debug-printed"));
         }
         else
         {
-            player.sendMessage(Settings.lang.getColored("no-permission") + ChatColor.WHITE + Constants.Permissions.ADMIN_DEBUG);
+            CommandUtils.denied(player, Constants.Permissions.ADMIN_DEBUG);
         }
         return true;
     }

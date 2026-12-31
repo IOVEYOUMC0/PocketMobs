@@ -1,31 +1,54 @@
 package dev.lone.pocketmobs.data;
 
 import dev.lone.pocketmobs.Main;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
 import org.bukkit.Sound;
 
-public class SoundData
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+
+public final class SoundData
 {
-    private static final float MIN_VOLUME = 0.0F;
-    private static final float MAX_VOLUME = 10.0F;
-    private static final float MIN_PITCH = 0.5F;
-    private static final float MAX_PITCH = 2.0F;
-    
-    public Sound sound;
-    public float volume;
-    public float pitch;
+    public final Sound sound;
+    public final float volume;
+    public final float pitch;
 
     public SoundData(String name, float volume, float pitch)
     {
-        try
+        this.sound = resolve(name);
+        this.volume = Float.isFinite(volume) ? Math.clamp(volume, 0.0f, 10.0f) : 1.0f;
+        this.pitch = Float.isFinite(pitch) ? Math.clamp(pitch, 0.5f, 2.0f) : 1.0f;
+    }
+
+    private static final class LegacyNames
+    {
+        static final Map<String, Sound> SOUNDS = aliases();
+
+        private static Map<String, Sound> aliases()
         {
-            this.sound = Sound.valueOf(name);
+            Map<String, Sound> map = new HashMap<>();
+            for (Sound sound : Registry.SOUND_EVENT)
+            {
+                NamespacedKey id = Registry.SOUND_EVENT.getKeyOrThrow(sound);
+                if (id.getNamespace().equals("minecraft"))
+                    map.putIfAbsent(id.getKey().replace('.', '_'), sound);
+            }
+            return Map.copyOf(map);
         }
-        catch (IllegalArgumentException e)
-        {
-            Main.inst.getLogger().warning("Invalid sound name '" + name + "', using the default sound instead.");
-            this.sound = Sound.ENTITY_EXPERIENCE_ORB_PICKUP;
-        }
-        this.volume = Math.max(MIN_VOLUME, Math.min(MAX_VOLUME, volume));
-        this.pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, pitch));
+    }
+
+    private static Sound resolve(String name)
+    {
+        String input = name.trim().toLowerCase(Locale.ROOT);
+        NamespacedKey key = NamespacedKey.fromString(input);
+        Sound sound = key == null ? null : Registry.SOUND_EVENT.get(key);
+        if (sound != null) return sound;
+        // Accept pre-2.1 enum names without blindly converting underscores inside names.
+        sound = LegacyNames.SOUNDS.get(input);
+        if (sound != null) return sound;
+        Main.inst.getLogger().warning("Unknown sound '" + name + "', using the pickup sound.");
+        return Sound.ENTITY_EXPERIENCE_ORB_PICKUP;
     }
 }

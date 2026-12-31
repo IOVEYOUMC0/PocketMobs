@@ -2,6 +2,8 @@ package dev.lone.pocketmobs;
 
 import org.bukkit.NamespacedKey;
 
+import java.util.Locale;
+
 /**
  * 插件常量类
  * 统一管理所有常量、魔法数字和硬编码字符串
@@ -13,12 +15,11 @@ public final class Constants
     // 插件命名空间
     public static final String NAMESPACE = "pocketmobs";
     
-    // 最大数据大小限制（字节）
-    public static final int MAX_DATA_SIZE = 1024 * 1024; // 1MB
-    
-    // 最大缓存数量
-    public static final int MAX_CACHE_SIZE = 500;
-    
+    // Bound the item payload in bytes. Old SNBT balls retain the previous read limit.
+    public static final int MAX_DATA_SIZE = 128 * 1024;
+    public static final int MAX_UNCOMPRESSED_SIZE = 1024 * 1024;
+    public static final int MAX_LEGACY_DATA_SIZE = 1024 * 1024;
+
     // 最大命令数量
     public static final int MAX_COMMAND_AMOUNT = 64;
     
@@ -42,6 +43,6 @@ public final class Constants
     // 创建NamespacedKey的工具方法
     public static NamespacedKey key(String key)
     {
-        return new NamespacedKey(NAMESPACE, key.toLowerCase());
+        return new NamespacedKey(NAMESPACE, key.toLowerCase(Locale.ROOT));
     }
 }

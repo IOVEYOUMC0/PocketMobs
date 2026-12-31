@@ -1,11 +1,11 @@
 package dev.lone.pocketmobs.commands;
 
 import dev.lone.pocketmobs.Constants;
-import dev.lone.pocketmobs.Main;
 import dev.lone.pocketmobs.Settings;
-import dev.lone.pocketmobs.Utils;
 import dev.lone.pocketmobs.data.Ball;
 import dev.lone.pocketmobs.utils.InvUtil;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -23,21 +23,23 @@ final class CommandUtils
     {
     }
 
-    /**
-     * Validates a ball-name argument. On failure sends the localized
-     * "item-not-found" message to {@code sender} and returns {@code false}.
-     */
-    static boolean validateBallName(CommandSender sender, String ballArg)
+    static void denied(CommandSender sender, String node)
     {
-        String ballName = ballArg.trim();
-        if (ballName.isEmpty()
-                || ballName.length() > Constants.MAX_BALL_NAME_LENGTH
-                || !Main.inst.ballsManager.exists(ballArg))
-        {
-            sender.sendMessage(Settings.lang.getColored("item-not-found").replace("{item}", ballArg));
-            return false;
-        }
-        return true;
+        sender.sendMessage(Settings.get().lang.component("no-permission").append(Component.text(node, NamedTextColor.WHITE)));
+    }
+
+    static void usage(CommandSender sender, String command)
+    {
+        sender.sendMessage(Settings.get().lang.component("wrong-command-usage").append(Component.text(command, NamedTextColor.AQUA)));
+    }
+
+    /** Return the exact definition that will be given even if the catalog reloads. */
+    static Ball findBall(CommandSender sender, String name)
+    {
+        Ball ball = Settings.get().balls.byKey(name);
+        if (ball == null)
+            sender.sendMessage(Settings.get().lang.getColored("item-not-found").replace("{item}", name));
+        return ball;
     }
 
     /**
@@ -46,45 +48,37 @@ final class CommandUtils
      */
     static int parseAmount(CommandSender sender, String amountArg)
     {
-        int amount = Utils.parseInt(amountArg, 1);
+        int amount;
+        try
+        {
+            amount = Integer.parseInt(amountArg);
+        }
+        catch (NumberFormatException e)
+        {
+            return 1;
+        }
         if (amount > MAX_AMOUNT)
         {
-            sender.sendMessage(Settings.lang.getColored("amount-clamped").replace("{value}", String.valueOf(MAX_AMOUNT)));
+            sender.sendMessage(Settings.get().lang.getColored("amount-clamped").replace("{value}", String.valueOf(MAX_AMOUNT)));
             amount = MAX_AMOUNT;
         }
         return Math.max(1, amount);
     }
 
-    /**
-     * Gives {@code amount} balls of type {@code ballKey} to {@code target},
-     * batched by the item's max stack size. Returns the ball's display name
-     * (falling back to {@code ballKey} when it has none).
-     */
-    static String giveBalls(Player target, String ballKey, int amount)
+    static String giveBalls(Player target, Ball ball, int amount)
     {
-        Ball ball = Main.inst.ballsManager.byKey(ballKey);
-        if (ball == null)
-        {
-            return ballKey;
-        }
-
-        ItemStack template = ball.getItemStack().clone();
-        template.setAmount(1);
-
+        ItemStack template = ball.getItemStack();
         int maxStackSize = Math.max(1, template.getMaxStackSize());
         int remaining = amount;
         while (remaining > 0)
         {
             ItemStack batch = template.clone();
-            batch.setAmount(Math.min(remaining, maxStackSize));
+            int count = Math.min(remaining, maxStackSize);
+            batch.setAmount(count);
             InvUtil.giveItem(target, batch);
-            remaining -= batch.getAmount();
+            remaining -= count;
         }
 
-        // Read the name from the Ball config directly. The deprecated
-        // ItemMeta#getDisplayName() returns an empty string on Paper 1.21.4 when the
-        // name was set via the Adventure displayName(Component) API, which made the
-        // {item} placeholder render blank in the get/give messages.
-        return ball.displayName != null && !ball.displayName.isEmpty() ? ball.displayName : ballKey;
+        return ball.displayName != null && !ball.displayName.isEmpty() ? ball.displayName : ball.name;
     }
 }

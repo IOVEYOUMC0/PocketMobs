@@ -1,128 +1,67 @@
 package dev.lone.pocketmobs.utils;
 
 import dev.lone.pocketmobs.Main;
-import dev.lone.pocketmobs.Settings;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.SkullMeta;
-import org.bukkit.profile.PlayerTextures;
-import java.net.URL;
-import java.util.Base64;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import com.destroystokyo.paper.profile.PlayerProfile;
 
-public class HeadUtils
+import java.net.MalformedURLException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public final class HeadUtils
 {
     private static final String TEXTURE_HOST = "https://textures.minecraft.net/texture/";
-    private static final Map<String, String> TEXTURE_ID_CACHE = new ConcurrentHashMap<>();
+    private static final Pattern HASH = Pattern.compile("[0-9a-fA-F]{32,64}");
+    private static final Pattern URL = Pattern.compile("(?:https?://)?textures\\.minecraft\\.net/texture/([0-9a-fA-F]{32,64})(?![0-9a-fA-F])");
 
-    public static ItemStack setSkullOwner(ItemStack item, UUID uuid, String texture)
-    {
-        if (item.getType() != Material.PLAYER_HEAD)
-        {
-            item.setType(Material.PLAYER_HEAD);
-        }
-        
-        SkullMeta meta = (SkullMeta) item.getItemMeta();
-        if (meta != null)
-        {
-            org.bukkit.profile.PlayerProfile profile = Bukkit.createPlayerProfile(uuid, "PocketMobs");
-            applyTexture(profile.getTextures(), texture);
-            meta.setOwnerProfile(profile);
-            item.setItemMeta(meta);
-        }
-        return item;
-    }
+    private HeadUtils() {}
 
-    private static void applyTexture(PlayerTextures textures, String texture)
+    public static void setSkullOwner(ItemStack item, UUID uuid, String texture)
     {
+        if (!(item.getItemMeta() instanceof SkullMeta meta)) return;
         try
         {
-            String textureId = extractTextureId(texture);
-            if (textureId.isEmpty())
-            {
-                return;
-            }
-            textures.setSkin(new URL(TEXTURE_HOST + textureId));
+            PlayerProfile profile = Bukkit.createProfileExact(uuid, "PocketMobs");
+            var textures = profile.getTextures();
+            textures.setSkin(URI.create(TEXTURE_HOST + texture).toURL());
+            profile.setTextures(textures);
+            meta.setPlayerProfile(profile);
+            item.setItemMeta(meta);
         }
-        catch (Exception e)
+        catch (MalformedURLException | IllegalArgumentException ex)
         {
-            Main.inst.getLogger().warning("Failed to apply skull texture: " + e.getMessage());
+            Main.inst.getLogger().warning("Could not apply ball head texture: " + ex.getMessage());
         }
     }
 
-    public static String normalizeTextureReference(String texture)
+    public static String normalizeTextureReference(String input)
     {
-        String textureId = extractTextureId(texture);
-        return textureId.isEmpty() ? "" : textureId;
-    }
-
-    private static String extractTextureId(String texture)
-    {
-        if (texture == null || texture.isEmpty())
+        if (input == null || input.isBlank()) return "";
+        // The 2.0 default monster_ball URL had one extra 'f'. Fix existing configs in memory.
+        String text = input.trim().replace(
+                "67752aea0bf348d5f5a21ddd743240d922b2ec86179fd0f41f4373f5fff4fe0ef",
+                "67752aea0bf348d5f5a21ddd743240d922b2ec86179fd0f41f4373f5ff4fe0ef");
+        if (HASH.matcher(text).matches()) return text.toLowerCase(Locale.ROOT);
+        Matcher matcher = URL.matcher(text);
+        if (matcher.matches()) return matcher.group(1).toLowerCase(Locale.ROOT);
+        try
         {
-            return "";
+            String decoded = new String(Base64.getDecoder().decode(text), StandardCharsets.UTF_8);
+            matcher = URL.matcher(decoded.replace("\\/", "/"));
+            if (matcher.find()) return matcher.group(1).toLowerCase(Locale.ROOT);
         }
-
-        String cached = TEXTURE_ID_CACHE.get(texture);
-        if (cached != null)
+        catch (IllegalArgumentException ignored)
         {
-            return cached;
+            // Invalid texture data leaves the configured item usable as a plain head.
         }
-
-        String normalized = texture.trim();
-        String textureId = normalized;
-
-        if (normalized.startsWith("http"))
-        {
-            textureId = normalized.substring(normalized.lastIndexOf('/') + 1);
-        }
-        else if (normalized.contains("textures.minecraft.net"))
-        {
-            int lastSlash = normalized.lastIndexOf('/');
-            if (lastSlash != -1)
-            {
-                textureId = normalized.substring(lastSlash + 1);
-            }
-        }
-        else if (normalized.matches("^[0-9a-fA-F]{32,}$"))
-        {
-            // Raw texture hash; accept as-is without Base64 decoding.
-            textureId = normalized;
-        }
-        else
-        {
-            try
-            {
-                byte[] decodedBytes = Base64.getDecoder().decode(normalized);
-                String decoded = new String(decodedBytes);
-
-                int urlStart = decoded.indexOf("\"url\":\"");
-                if (urlStart != -1)
-                {
-                    urlStart += 7;
-                    int urlEnd = decoded.indexOf("\"", urlStart);
-                    if (urlEnd != -1)
-                    {
-                        String url = decoded.substring(urlStart, urlEnd);
-                        textureId = url.substring(url.lastIndexOf('/') + 1);
-                    }
-                }
-            }
-            catch (IllegalArgumentException e)
-            {
-                if (Main.inst != null && Main.inst.getLogger() != null && Settings.lang != null)
-                {
-                    String truncatedTexture = normalized.length() > 50 ? normalized.substring(0, 50) + "..." : normalized;
-                    Main.inst.getLogger().warning(Settings.lang.getColored("invalid-head-texture") + ": " + truncatedTexture);
-                }
-            }
-        }
-
-        TEXTURE_ID_CACHE.put(texture, textureId);
-        return textureId;
+        if (Main.inst != null) Main.inst.getLogger().warning("Invalid head-texture in balls.yml.");
+        return "";
     }
 }
-

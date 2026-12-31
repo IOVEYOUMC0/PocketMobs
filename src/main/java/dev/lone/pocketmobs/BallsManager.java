@@ -7,547 +7,298 @@ import dev.lone.pocketmobs.data.SoundData;
 import dev.lone.pocketmobs.utils.CustomConfigFile;
 import dev.lone.pocketmobs.utils.HeadUtils;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.RecipeChoice;
 import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionDefault;
-import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.io.File;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 
-public class BallsManager
+/** A reload builds a new catalog. Region threads may finish operations on the old one. */
+public final class BallsManager
 {
-    private static final int CURRENT_BALLS_CONFIG_VERSION = 2;
-    Plugin plugin;
+    private static final int BALLS_CONFIG_VERSION = 2;
+    private static final List<String> LORE_KEYS = List.of("lore", "filled-lore");
+    private final Main plugin;
+    public final List<Ball> balls;
+    private final Map<String, Ball> byName;
+    private final List<Permission> addedPermissions = new ArrayList<>();
+    private final List<NamespacedKey> addedRecipes = new ArrayList<>();
 
-    public CustomConfigFile config;
-    public List<Ball> balls;
-    public HashMap<String, Ball> ballsByName;
-
-    BallEffect defaultCatchConfig;
-    BallEffect defaultFreeConfig;
-    BallEffect defaultMissedConfig;
-    BallEffect defaultNotSpawnedConfig;
-
-    public BallsManager(Plugin plugin)
+    BallsManager(Main plugin, CustomConfigFile settings, CustomConfigFile lang)
     {
         this.plugin = plugin;
-        config = new CustomConfigFile(this.plugin, "balls", false, false);
-        migrateConfig();
+        CustomConfigFile file = new CustomConfigFile(plugin, "balls");
+        ConfigurationSection section = file.getConfig().getConfigurationSection("balls");
+        if (section == null)
+            throw new IllegalArgumentException("Missing 'balls' section in balls.yml");
+        if (file.getConfig().contains("balls-config-version") && !file.getConfig().isInt("balls-config-version"))
+            throw new IllegalArgumentException("balls-config-version must be an integer.");
+        int version = file.getConfig().getInt("balls-config-version", 1);
+        if (version > BALLS_CONFIG_VERSION)
+            throw new IllegalArgumentException("This balls.yml needs a newer PocketMobs version.");
+        if (version < BALLS_CONFIG_VERSION)
+            migrateLore(section, bundledBalls(plugin));
 
-        reload();
-    }
+        Map<String, BallEffect> defaults = new HashMap<>();
+        for (String name : List.of("catch", "free", "missed", "not_spawned"))
+            defaults.put(name, effect(settings.getConfig(), "default.ball.effects." + name, null));
 
-    /** Adds new bundled ball settings without overwriting server customizations. */
-    private void migrateConfig()
-    {
-        int version = config.getInt("balls-config-version", 1);
-        if (version >= CURRENT_BALLS_CONFIG_VERSION)
+        Map<String, Ball> entries = new LinkedHashMap<>();
+        for (String key : section.getKeys(false))
         {
-            return;
-        }
+            ConfigurationSection cfg = section.getConfigurationSection(key);
+            if (cfg == null || key.isBlank() || key.length() > Constants.MAX_BALL_NAME_LENGTH)
+                throw new IllegalArgumentException("Invalid ball definition '" + key + "' in balls.yml");
+            if (cfg.contains("enabled") && !cfg.isBoolean("enabled"))
+                throw new IllegalArgumentException("balls." + key + ".enabled must be true or false.");
+            if (!cfg.getBoolean("enabled", true)) continue;
+            validateRules(cfg);
 
-        try (InputStream resource = plugin.getResource("balls.yml"))
-        {
-            if (resource == null)
+            Ball ball = new Ball(key, HeadUtils.normalizeTextureReference(cfg.getString("head-texture")));
+            String materialName = cfg.getString("item-material", "PLAYER_HEAD");
+            Material material = Material.matchMaterial(materialName);
+            if (material == null || !material.isItem() || material.isAir())
             {
-                plugin.getLogger().warning("Bundled balls.yml is unavailable; skipping balls config migration.");
-                return;
+                plugin.getLogger().warning("Invalid material '" + materialName + "' for " + key + ", using PLAYER_HEAD.");
+                material = Material.PLAYER_HEAD;
             }
-
-            YamlConfiguration defaults = YamlConfiguration.loadConfiguration(
-                    new InputStreamReader(resource, StandardCharsets.UTF_8));
-            mergeMissingValues(defaults, config.getConfig(), "");
-            config.set("balls-config-version", CURRENT_BALLS_CONFIG_VERSION);
-            config.save();
-            config.reloadFromFile();
-            plugin.getLogger().info("Balls configuration migrated to v" + CURRENT_BALLS_CONFIG_VERSION + ".");
-        }
-        catch (Exception e)
-        {
-            plugin.getLogger().warning("Failed to migrate balls.yml: " + e.getMessage());
-        }
-    }
-
-    private void mergeMissingValues(ConfigurationSection source, ConfigurationSection target, String path)
-    {
-        for (String key : source.getKeys(false))
-        {
-            String fullPath = path.isEmpty() ? key : path + "." + key;
-            Object sourceValue = source.get(key);
-            if (sourceValue instanceof ConfigurationSection sourceSection)
+            ball.setItemMaterial(material);
+            ball.setCustomModelData(cfg.getInt("custom-model-data", -1));
+            ball.setDisplayName("§r" + CustomConfigFile.renderColors(cfg.getString("display-name", key)));
+            ball.setConfiguredLore(cfg.getStringList("lore"));
+            ball.setConfiguredFilledLore(cfg.getStringList("filled-lore"));
+            if (settings.getBoolean("logic.buy.enabled") && Main.economy != null && cfg.getBoolean("buy.enabled"))
             {
-                ConfigurationSection targetSection = target.getConfigurationSection(key);
-                if (targetSection == null)
+                double price = cfg.getDouble("buy.price");
+                int amount = cfg.getInt("buy.amount");
+                if (Double.isFinite(price) && price > 0 && amount >= 1 && amount <= Constants.MAX_COMMAND_AMOUNT)
                 {
-                    target.createSection(key);
-                    targetSection = target.getConfigurationSection(key);
+                    ball.setBuyPrice(price);
+                    ball.buyAmount = amount;
                 }
-                mergeMissingValues(sourceSection, targetSection, fullPath);
+                else plugin.getLogger().warning("Invalid buy.price or buy.amount for " + key + ", purchase disabled.");
             }
-            else if (!target.contains(key))
-            {
-                target.set(key, sourceValue);
-            }
+
+            cfg.getStringList("catchable-entities").forEach(ball::addCatchableEntity);
+            cfg.getStringList("blacklisted-entities").forEach(ball::addBlacklistedEntity);
+            ball.catchEffect = effect(cfg, "effects.catch", defaults.get("catch"));
+            ball.freeEffect = effect(cfg, "effects.free", defaults.get("free"));
+            ball.missedEffect = effect(cfg, "effects.missed", defaults.get("missed"));
+            ball.notSpawnedEffect = effect(cfg, "effects.not_spawned", defaults.get("not_spawned"));
+
+            ball.setUnlimitedUsages(cfg.getBoolean("unlimited-usages"));
+            ball.setMaxUsages(ball.unlimitedUsages ? -1 : Math.max(1, cfg.getInt("max-usages", 1)));
+            double chance = cfg.getDouble("catch-success", 100);
+            ball.setCatchSuccessPercentage(chance);
+            ball.initLore(lang);
+
+            if (settings.getBoolean("logic.craft.enabled", true) && cfg.getBoolean("craft-recipe.enabled"))
+                prepareRecipe(ball, cfg.getConfigurationSection("craft-recipe"));
+            entries.put(key, ball);
+        }
+        balls = List.copyOf(entries.values());
+        byName = Map.copyOf(entries);
+        if (version < BALLS_CONFIG_VERSION)
+        {
+            file.getConfig().set("balls-config-version", BALLS_CONFIG_VERSION);
+            file.save();
+            plugin.getLogger().info("Migrated balls.yml from v" + version + " to v" + BALLS_CONFIG_VERSION);
         }
     }
 
-    public void load()
+    private static ConfigurationSection bundledBalls(Main plugin)
     {
-        this.balls = new ArrayList<>();
-        this.ballsByName = new HashMap<>();
-
-        ConfigurationSection ballsSection = config.getConfig().getConfigurationSection("balls");
-        if (ballsSection == null)
+        var stream = plugin.getResource("balls.yml");
+        if (stream == null) throw new IllegalStateException("Missing bundled balls.yml");
+        try (var reader = new InputStreamReader(stream, StandardCharsets.UTF_8))
         {
-            plugin.getLogger().severe("[PocketMobs] Could not find the 'balls' section in balls.yml.");
-            return;
+            YamlConfiguration defaults = new YamlConfiguration();
+            defaults.load(reader);
+            return defaults.getConfigurationSection("balls");
         }
-
-        Set<String> list = ballsSection.getKeys(false);
-        for (String key : list)
+        catch (IOException | InvalidConfigurationException e)
         {
-            if (!config.getBoolean("balls." + key + ".enabled", true))
-            {
-                continue;
-            }
-
-            String headTexture = HeadUtils.normalizeTextureReference(config.getString("balls." + key + ".head-texture"));
-            Ball tmp = new Ball(key, headTexture);
-
-            String materialName = config.getString("balls." + key + ".item-material", Material.PLAYER_HEAD.name());
-            Material itemMaterial;
-            try
-            {
-                itemMaterial = Material.valueOf(materialName.toUpperCase(Locale.ROOT));
-            }
-            catch (IllegalArgumentException e)
-            {
-                plugin.getLogger().warning("Ball '" + key + "' has an invalid item-material '" + materialName + "'. Falling back to PLAYER_HEAD.");
-                itemMaterial = Material.PLAYER_HEAD;
-            }
-            tmp.setItemMaterial(itemMaterial);
-            tmp.setCustomModelData(config.getInt("balls." + key + ".custom-model-data", -1));
-
-            if (itemMaterial == Material.PLAYER_HEAD && (headTexture == null || headTexture.isEmpty()) && tmp.getCustomModelData() < 0)
-            {
-                plugin.getLogger().warning("Ball '" + key + "' does not define head-texture or custom-model-data and will use a plain player head.");
-            }
-
-            String displayName = config.getString("balls." + key + ".display-name");
-            if (displayName != null)
-            {
-                displayName = ChatColor.translateAlternateColorCodes('&', displayName);
-            }
-            tmp.setDisplayName(ChatColor.RESET + (displayName != null ? displayName : key));
-            tmp.setConfiguredLore(config.getConfig().getStringList("balls." + key + ".lore"));
-            tmp.setConfiguredFilledLore(config.getConfig().getStringList("balls." + key + ".filled-lore"));
-
-            if (Settings.config.getBoolean("logic.buy.enabled", true))
-            {
-                if (Main.economy != null && config.getBoolean("balls." + key + ".buy.enabled", false))
-                {
-                    double price = config.getDouble("balls." + key + ".buy.price");
-                    int amount = config.getInt("balls." + key + ".buy.amount");
-                    if (price > 0 && amount >= 1)
-                    {
-                        tmp.setBuyPrice(price);
-                        tmp.buyAmount = amount;
-                    }
-                    else
-                    {
-                        plugin.getLogger().warning("Ball '" + key + "' has buy.enabled but an invalid buy.price (" + price + ") or buy.amount (" + amount + "); buy button disabled.");
-                    }
-                }
-            }
-
-            for (String entityType : config.getConfig().getStringList("balls." + key + ".catchable-entities"))
-            {
-                tmp.addCatchableEntity(entityType);
-            }
-
-            for (String entityType : config.getConfig().getStringList("balls." + key + ".blacklisted-entities"))
-            {
-                tmp.addBlacklistedEntity(entityType);
-            }
-
-            loadParticles(tmp, key);
-            loadMaxUsages(tmp, key);
-            loadCatchSuccessPercentage(tmp, key);
-
-            tmp.initLore();
-
-            if (Settings.config.getBoolean("logic.craft.enabled", true))
-            {
-                loadRecipe(tmp, key);
-            }
-
-            balls.add(tmp);
-            ballsByName.put(key, tmp);
-            registerBallPermissions(key);
+            throw new IllegalStateException("Cannot read bundled balls.yml", e);
         }
     }
 
-    /**
-     * Registers the per-ball user permission nodes with a {@code true} default so
-     * regular (non-op) players can craft and buy balls out of the box. Ball names
-     * come from balls.yml at runtime, so they cannot be declared statically in
-     * plugin.yml; without this, the undeclared nodes fall back to op-only and
-     * non-op players silently cannot craft or buy. Server owners can still revoke
-     * access with a negative node via any permissions plugin.
-     */
-    private void registerBallPermissions(String key)
+    // V2 only adds lore. Never restore removed balls, recipes or rules from the bundled file.
+    static void migrateLore(ConfigurationSection balls, ConfigurationSection defaults)
     {
-        PluginManager pm = Bukkit.getPluginManager();
-        ensureUserPermission(pm, Constants.Permissions.USER_CRAFT + "." + key);
-        ensureUserPermission(pm, Constants.Permissions.USER_BUY + "." + key);
-    }
-
-    private void ensureUserPermission(PluginManager pm, String node)
-    {
-        if (pm.getPermission(node) == null)
+        for (String id : balls.getKeys(false))
         {
-            pm.addPermission(new Permission(node, PermissionDefault.TRUE));
+            ConfigurationSection target = balls.getConfigurationSection(id);
+            ConfigurationSection source = defaults.getConfigurationSection(id);
+            if (target == null || source == null) continue;
+            for (String key : LORE_KEYS)
+                if (!target.contains(key) && source.isList(key))
+                    target.set(key, source.getStringList(key));
         }
     }
 
-    public void reload()
+    static void validateRules(ConfigurationSection cfg)
     {
-        cleanup();
-        config.reloadFromFile();
-
-        defaultCatchConfig = loadDefaultEffectsConfig("catch");
-        defaultFreeConfig = loadDefaultEffectsConfig("free");
-        defaultMissedConfig = loadDefaultEffectsConfig("missed");
-        defaultNotSpawnedConfig = loadDefaultEffectsConfig("not_spawned");
-        this.load();
+        for (String key : LORE_KEYS)
+            if (cfg.contains(key) && (!cfg.isList(key) || cfg.getList(key, List.of()).stream()
+                    .anyMatch(entry -> !(entry instanceof String))))
+                throw new IllegalArgumentException(cfg.getCurrentPath() + "." + key + " must be a list of text lines.");
+        for (String key : List.of("unlimited-usages", "buy.enabled", "craft-recipe.enabled"))
+            if (cfg.contains(key) && !cfg.isBoolean(key))
+                throw new IllegalArgumentException(cfg.getCurrentPath() + "." + key + " must be true or false.");
+        for (String key : List.of("catchable-entities", "blacklisted-entities"))
+            if (cfg.contains(key) && (!cfg.isList(key) || cfg.getList(key, List.of()).stream()
+                    .anyMatch(entry -> !(entry instanceof String s) || s.isBlank())))
+                throw new IllegalArgumentException(cfg.getCurrentPath() + "." + key + " must be a list of names.");
+        if (cfg.contains("catch-success") && (!(cfg.get("catch-success") instanceof Number chance)
+                || !Double.isFinite(chance.doubleValue()) || chance.doubleValue() < 0 || chance.doubleValue() > 100))
+            throw new IllegalArgumentException(cfg.getCurrentPath() + ".catch-success must be between 0 and 100.");
+        if (!cfg.getBoolean("unlimited-usages") && cfg.contains("max-usages")
+                && (!cfg.isInt("max-usages") || cfg.getInt("max-usages") < 1))
+            throw new IllegalArgumentException(cfg.getCurrentPath() + ".max-usages must be a positive integer.");
     }
 
-    private void loadCatchSuccessPercentage(Ball tmp, String key)
+    private BallEffect effect(ConfigurationSection cfg, String path, BallEffect fallback)
     {
-        double value = config.getDouble("balls." + key + ".catch-success", 100);
-        if (value < 0)
-        {
-            plugin.getLogger().warning("Ball '" + key + "' has a negative catch-success value (" + value + "). Using 0 instead.");
-            value = 0;
-        }
-        else if (value > 100)
-        {
-            plugin.getLogger().warning("Ball '" + key + "' has a catch-success value above 100 (" + value + "). Using 100 instead.");
-            value = 100;
-        }
-        tmp.setCatchSuccessPercentage(value);
-    }
-
-    private void loadMaxUsages(Ball tmp, String key)
-    {
-        if (config.getBoolean("balls." + key + ".unlimited-usages", false))
-        {
-            tmp.setUnlimitedUsages(true);
-            tmp.setMaxUsages(-1);
-        }
-        else
-        {
-            int value = config.getInt("balls." + key + ".max-usages", 1);
-            if (value < 1)
-            {
-                plugin.getLogger().warning("Ball '" + key + "' has an invalid max-usages value (" + value + "). Using 1 instead.");
-                value = 1;
-            }
-            tmp.setMaxUsages(value);
-        }
-    }
-
-    private void loadRecipe(Ball tmp, String key)
-    {
-        if (!config.hasKey("balls." + key + ".craft-recipe"))
-        {
-            return;
-        }
-        if (!config.getBoolean("balls." + key + ".craft-recipe.enabled"))
-        {
-            return;
-        }
-
+        if (fallback != null && !cfg.isConfigurationSection(path)) return fallback;
         try
         {
-            ItemStack copy = tmp.getItemStack().clone();
-            copy.setAmount(config.getInt("balls." + key + ".craft-recipe.amount", 1));
+            String particle = path + ".particle.";
+            String sound = path + ".sound.";
+            ParticleData particles = fallback != null && !cfg.contains(path + ".particle") ? fallback.particleData()
+                    : new ParticleData(cfg.getString(particle + "name", "FLAME"), cfg.getInt(particle + "amount", 10),
+                            cfg.getString(particle + "color"));
+            SoundData audio = fallback != null && !cfg.contains(path + ".sound") ? fallback.soundData()
+                    : new SoundData(cfg.getString(sound + "name", "ENTITY_EXPERIENCE_ORB_PICKUP"),
+                            (float) cfg.getDouble(sound + "volume", 1), (float) cfg.getDouble(sound + "pitch", 1));
+            return new BallEffect(particles, audio);
+        }
+        catch (IllegalArgumentException e)
+        {
+            plugin.getLogger().warning("Invalid effect " + cfg.getCurrentPath() + "." + path + ": " + e.getMessage());
+            return fallback != null ? fallback : new BallEffect(new ParticleData("FLAME", 10),
+                    new SoundData("ENTITY_EXPERIENCE_ORB_PICKUP", 1, 1));
+        }
+    }
 
-            ShapedRecipe recipe = new ShapedRecipe(new NamespacedKey(plugin, key), copy);
-
-            // shape() throws IllegalArgumentException on a malformed pattern (0 or >3
-            // rows, unequal row lengths). It sits inside this try so one bad config
-            // skips only that recipe instead of aborting ball loading / plugin enable.
-            String[] shape = config.getConfig()
-                    .getStringList("balls." + key + ".craft-recipe.pattern")
-                    .stream()
-                    .map(line -> line.replace('X', ' '))
-                    .toArray(String[]::new);
+    private void prepareRecipe(Ball ball, ConfigurationSection cfg)
+    {
+        try
+        {
+            ItemStack result = ball.getItemStack();
+            int amount = cfg.getInt("amount", 1);
+            if (amount < 1 || amount > result.getMaxStackSize())
+                throw new IllegalArgumentException("invalid result amount " + amount);
+            result.setAmount(amount);
+            NamespacedKey key = new NamespacedKey(plugin, ball.name.toLowerCase(Locale.ROOT));
+            ShapedRecipe recipe = new ShapedRecipe(key, result);
+            String[] shape = cfg.getStringList("pattern").stream().map(line -> line.replace('X', ' ')).toArray(String[]::new);
             recipe.shape(shape);
-
-            ConfigurationSection defined = config.getConfig().getConfigurationSection("balls." + key + ".craft-recipe.ingredients");
-            if (defined == null)
+            ConfigurationSection ingredients = cfg.getConfigurationSection("ingredients");
+            String symbols = String.join("", shape).replace(" ", "");
+            if (ingredients == null || symbols.isEmpty()) throw new IllegalArgumentException("missing ingredients");
+            for (char symbol : symbols.toCharArray())
             {
-                plugin.getLogger().warning("Ball '" + key + "' has craft-recipe enabled but no ingredients section.");
-                return;
+                String name = ingredients.getString(Character.toString(symbol));
+                Material ingredient = name == null ? null : Material.matchMaterial(name);
+                if (ingredient == null || !ingredient.isItem() || ingredient.isAir())
+                    throw new IllegalArgumentException("invalid material for '" + symbol + "': " + name);
+                recipe.setIngredient(symbol, ingredient);
             }
-
-            for (String ingredientKey : defined.getKeys(false))
-            {
-                if (ingredientKey.charAt(0) == 'X')
-                {
-                    continue;
-                }
-
-                String materialName = defined.getString(ingredientKey);
-                Material ingredient = materialName != null ? Material.matchMaterial(materialName) : null;
-                if (ingredient == null)
-                {
-                    Bukkit.getConsoleSender().sendMessage(ChatColor.RED +
-                            (Settings.lang != null
-                                    ? Settings.lang.getColored("material-not-found").replace("{material}", String.valueOf(materialName))
-                                    : "Material not found: " + materialName));
-                    continue;
-                }
-                recipe.setIngredient(ingredientKey.charAt(0), ingredient);
-            }
-
-            try
-            {
-                Bukkit.addRecipe(recipe);
-            }
-            catch (IllegalStateException ignored)
-            {
-                Bukkit.removeRecipe(new NamespacedKey(plugin, key));
-                Bukkit.addRecipe(recipe);
-            }
-            tmp.setRecipe(recipe);
+            ball.setRecipe(recipe);
         }
         catch (IllegalArgumentException e)
         {
-            plugin.getLogger().warning("Ball '" + key + "' has an invalid craft-recipe (" + e.getMessage() + "). Skipping its recipe.");
+            plugin.getLogger().warning("Skipping recipe for " + ball.name + ": " + e.getMessage());
         }
     }
 
-    private void loadParticles(Ball tmp, String key)
+    /** Invoked on the global thread only after all three files have been parsed. */
+    void activate()
     {
-        tmp.catchEffect = loadEffectsConfig(key, defaultCatchConfig, "catch");
-        tmp.freeEffect = loadEffectsConfig(key, defaultFreeConfig, "free");
-        tmp.missedEffect = loadEffectsConfig(key, defaultMissedConfig, "missed");
-        tmp.notSpawnedEffect = loadEffectsConfig(key, defaultNotSpawnedConfig, "not_spawned");
-    }
-
-    public BallEffect loadEffectsConfig(String configKey, BallEffect defaultConfig, String name)
-    {
-        try
+        PluginManager manager = Bukkit.getPluginManager();
+        for (Ball ball : balls)
         {
-            BallEffect.BallEffectBuilder builder = new BallEffect.BallEffectBuilder();
-            if (config.hasKey("balls." + configKey + ".effects." + name + ".particle"))
+            for (String prefix : List.of(Constants.Permissions.USER_CRAFT, Constants.Permissions.USER_BUY))
             {
-                String particleName = config.getString("balls." + configKey + ".effects." + name + ".particle.name");
-                int amount = config.getInt("balls." + configKey + ".effects." + name + ".particle.amount");
-
-                String colorHex = config.getString("balls." + configKey + ".effects." + name + ".particle.color");
-
-                ParticleData particleData;
-                if (colorHex != null && !colorHex.isEmpty())
+                String node = prefix + "." + ball.name;
+                if (manager.getPermission(node) == null)
                 {
-                    particleData = new ParticleData(particleName, amount, colorHex);
-                }
-                else
-                {
-                    particleData = new ParticleData(particleName, amount);
-                }
-
-                builder.setParticleConfig(particleData);
-            }
-            else
-            {
-                builder.setParticleConfig(defaultConfig.particleData);
-            }
-
-            if (config.hasKey("balls." + configKey + ".effects." + name + ".sound"))
-            {
-                builder.setSoundConfig(new SoundData(
-                        config.getString("balls." + configKey + ".effects." + name + ".sound.name"),
-                        (float) config.getDouble("balls." + configKey + ".effects." + name + ".sound.volume"),
-                        (float) config.getDouble("balls." + configKey + ".effects." + name + ".sound.pitch")
-                ));
-            }
-            else
-            {
-                builder.setSoundConfig(defaultConfig.soundData);
-            }
-            return builder.build();
-        }
-        catch (IllegalArgumentException e)
-        {
-            Main.inst.getLogger().severe(ChatColor.RED + "[PocketMobs] Invalid particle or sound name in balls.yml for ball '" + configKey + "' effect '" + name + "'.");
-            return defaultConfig;
-        }
-        catch (Exception e)
-        {
-            Main.inst.getLogger().severe(ChatColor.RED + "[PocketMobs] Failed to load effect '" + name + "' for ball '" + configKey + "': " + e.getMessage());
-            return defaultConfig;
-        }
-    }
-
-    public BallEffect loadDefaultEffectsConfig(String name)
-    {
-        try
-        {
-            BallEffect.BallEffectBuilder builder = new BallEffect.BallEffectBuilder();
-
-            String particleName = Settings.config.getString("default.ball.effects." + name + ".particle.name");
-            int amount = Settings.config.getInt("default.ball.effects." + name + ".particle.amount");
-            String colorHex = Settings.config.getString("default.ball.effects." + name + ".particle.color");
-
-            ParticleData particleData;
-            if (colorHex != null && !colorHex.isEmpty())
-            {
-                particleData = new ParticleData(particleName, amount, colorHex);
-            }
-            else
-            {
-                particleData = new ParticleData(particleName, amount);
-            }
-
-            builder.setParticleConfig(particleData);
-            builder.setSoundConfig(new SoundData(
-                    Settings.config.getString("default.ball.effects." + name + ".sound.name"),
-                    (float) Settings.config.getDouble("default.ball.effects." + name + ".sound.volume"),
-                    (float) Settings.config.getDouble("default.ball.effects." + name + ".sound.pitch")
-            ));
-            return builder.build();
-        }
-        catch (IllegalArgumentException e)
-        {
-            Main.inst.getLogger().severe("[PocketMobs] Invalid default particle or sound name in config.yml for effect '" + name + "'.");
-            return new BallEffect(new ParticleData("FLAME", 10), new SoundData("ENTITY_EXPERIENCE_ORB_PICKUP", 1, 1));
-        }
-    }
-
-    public boolean exists(String string)
-    {
-        return byKey(string) != null;
-    }
-
-    public ItemStack getOriginalItemStack(String string)
-    {
-        Ball ball = byKey(string);
-        return ball != null ? ball.getItemStack() : null;
-    }
-
-    public Ball byItemStack(ItemStack ballInstance)
-    {
-        if (ballInstance == null || !ballInstance.hasItemMeta())
-        {
-            return null;
-        }
-
-        String ballName = Ball.getName(ballInstance);
-        if (ballName == null || ballName.isEmpty())
-        {
-            return null;
-        }
-
-        return ballsByName.get(ballName);
-    }
-
-    public Ball byKey(String string)
-    {
-        if (!ballsByName.containsKey(string))
-        {
-            return null;
-        }
-        return ballsByName.get(string);
-    }
-
-    public List<String> getKeys(String searchWord)
-    {
-        List<String> names = new ArrayList<>();
-        for (Ball entry : balls)
-        {
-            if (entry.name.contains(searchWord))
-            {
-                names.add(entry.name);
-            }
-        }
-        return names;
-    }
-
-    public List<ItemStack> getRecipeItems(ItemStack item)
-    {
-        List<ItemStack> items = new ArrayList<>();
-
-        Ball ball = byKey(Ball.getName(item));
-        if (ball == null)
-        {
-            return null;
-        }
-        ShapedRecipe recipe = ball.recipe;
-        if (recipe == null)
-        {
-            return null;
-        }
-
-        Map<Character, ItemStack> chart = recipe.getIngredientMap();
-        String[] shape = recipe.getShape();
-        for (String line : shape)
-        {
-            for (char letter : line.toCharArray())
-            {
-                for (Map.Entry<Character, ItemStack> entry : chart.entrySet())
-                {
-                    if (letter == entry.getKey())
-                    {
-                        items.add(entry.getValue());
-                    }
+                    Permission permission = new Permission(node, PermissionDefault.TRUE);
+                    manager.addPermission(permission);
+                    addedPermissions.add(permission);
                 }
             }
+            if (ball.recipe == null) continue;
+            if (!Bukkit.addRecipe(ball.recipe))
+                throw new IllegalStateException("Could not register recipe " + ball.recipe.getKey());
+            addedRecipes.add(ball.recipe.getKey());
+        }
+    }
+
+    void cleanup()
+    {
+        for (NamespacedKey recipe : addedRecipes) Bukkit.removeRecipe(recipe);
+        addedRecipes.clear();
+        PluginManager manager = Bukkit.getPluginManager();
+        for (Permission permission : addedPermissions)
+            if (manager.getPermission(permission.getName()) == permission) manager.removePermission(permission);
+        addedPermissions.clear();
+    }
+
+    public boolean exists(String name) { return byKey(name) != null; }
+
+    public ItemStack getOriginalItemStack(String name)
+    {
+        Ball ball = byKey(name);
+        return ball == null ? null : ball.getItemStack();
+    }
+
+    public Ball byItemStack(ItemStack stack)
+    {
+        return byKey(Ball.getName(stack));
+    }
+
+    public Ball byKey(String name)
+    {
+        return name == null ? null : byName.get(name);
+    }
+
+    public List<String> getKeys(String partial)
+    {
+        return balls.stream().map(ball -> ball.name).filter(name -> name.toLowerCase(Locale.ROOT).contains(partial)).toList();
+    }
+
+    /** Nine slots in row order, including the empty cells of non-square patterns. */
+    public List<ItemStack> getRecipeItems(ItemStack stack)
+    {
+        Ball ball = byItemStack(stack);
+        if (ball == null || ball.recipe == null) return null;
+        Map<Character, RecipeChoice> ingredients = ball.recipe.getChoiceMap();
+        String[] shape = ball.recipe.getShape();
+        List<ItemStack> items = new ArrayList<>(9);
+        for (int i = 0; i < 9; i++)
+        {
+            int row = i / 3, col = i % 3;
+            char symbol = row < shape.length && col < shape[row].length() ? shape[row].charAt(col) : ' ';
+            items.add(ingredients.get(symbol) instanceof RecipeChoice.MaterialChoice choice
+                    ? new ItemStack(choice.getChoices().getFirst()) : null);
         }
         return items;
-    }
-
-    public void cleanup()
-    {
-        if (balls != null)
-        {
-            for (Ball ball : balls)
-            {
-                if (ball.recipe != null)
-                {
-                    try
-                    {
-                        Bukkit.removeRecipe(ball.recipe.getKey());
-                    }
-                    catch (Exception ignored)
-                    {
-                    }
-                }
-            }
-            balls.clear();
-        }
-
-        if (ballsByName != null)
-        {
-            ballsByName.clear();
-        }
     }
 }

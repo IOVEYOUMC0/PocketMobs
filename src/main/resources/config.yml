@@ -15,9 +15,9 @@ logic:
   ball-behaviour:
     # 精灵球成功释放或捕捉后的回收设置。
     return-to-inventory:
-      # 释放满球成功后，将空球传送到玩家位置附近。
+      # 释放满球成功后，将空球直接放入背包。
       on-free-mob: true
-      # 捕捉成功或抓空气失败后，将精灵球传送到玩家位置附近。
+      # 捕捉成功或抓空气失败后，将精灵球直接放入背包。
       on-catch-mob: true
     restore-full-health:
       # 释放生物时是否恢复到满血。
@@ -25,7 +25,7 @@ logic:
     reduce-usages:
       # 投掷后没有命中生物时是否扣除一次使用次数。
       miss-target: true
-    # 满球被发射器(dropper)射出时，在发射器处直接释放存储的生物。
+    # 允许投掷器和发射器在方块上方释放满球中的生物，保护插件可取消 MobDispenseEvent。
     dropper-spawns-mob: false
   # 捕捉保护：防止把其他玩家的宠物收进球里。
   catch-protection:
@@ -34,10 +34,11 @@ logic:
     block-other-players-pets: true
     # 拦截捕捉宠物插件生成的宠物（如 MyPet）。这类宠物的数据由插件管理，捕捉会导致宠物损坏或复制。
     block-pet-plugin-pets: true
+# 默认生成新 UUID。开启后如原 UUID 已被占用则保留满球。
 keep-entity-uuid: false
 # 世界过滤设置：白名单和黑名单可以分别开关。
 #
-# 白名单开启后，只允许 whitelist.worlds 中的世界使用精灵球功能。
+# 白名单开启后，只允许 whitelist.worlds 中的世界使用精灵球功能。此时空列表会禁止所有世界。
 # 黑名单开启后，blacklist.worlds 中的世界禁止使用精灵球功能。
 # 两者同时开启时，黑名单优先；两者都关闭时，不限制世界。
 #

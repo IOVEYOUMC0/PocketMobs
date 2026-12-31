@@ -33,15 +33,15 @@ final class CaughtMobDisplaySupport
         List<String> lines = new ArrayList<>();
         if (!details.status.isEmpty())
         {
-            lines.add(Settings.lang.getColored("mob-status-line").replace("{value}", String.join(", ", details.status)));
+            lines.add(Settings.get().lang.getColored("mob-status-line").replace("{value}", String.join(", ", details.status)));
         }
         if (!details.variant.isEmpty())
         {
-            lines.add(Settings.lang.getColored("mob-variant-line").replace("{value}", String.join(", ", details.variant)));
+            lines.add(Settings.get().lang.getColored("mob-variant-line").replace("{value}", String.join(", ", details.variant)));
         }
         if (!details.extra.isEmpty())
         {
-            lines.add(Settings.lang.getColored("mob-extra-line").replace("{value}", String.join(", ", details.extra)));
+            lines.add(Settings.get().lang.getColored("mob-extra-line").replace("{value}", String.join(", ", details.extra)));
         }
         return lines;
     }
@@ -49,186 +49,76 @@ final class CaughtMobDisplaySupport
     private static DisplayDetails buildDisplayDetails(CaughtMob mob)
     {
         DisplayDetails details = new DisplayDetails(formatDisplayToken(mob.type));
-        appendVillagerLoreDetails(mob, details.variant, details.extra);
-        appendHorseLoreDetails(mob, details.status, details.variant, details.extra);
-        appendVariantLoreDetails(mob, details.status, details.variant, details.extra);
+        appendDetails(details, mob.villagerData);
+        appendDetails(details, mob.horseData);
+        appendDetails(details, mob.variantData);
         return details;
     }
 
-    private static void appendVillagerLoreDetails(CaughtMob mob, List<String> variant, List<String> extra)
+    private static void appendDetails(DisplayDetails details, String data)
     {
-        if (mob.villagerData == null || mob.villagerData.isEmpty())
-        {
-            return;
-        }
-
-        for (String part : mob.villagerData.split(";"))
-        {
-            if (part.startsWith("profession:"))
-            {
-                variant.add(localizeDetailValue(part.substring("profession:".length())));
-            }
-            else if (part.startsWith("type:"))
-            {
-                extra.add(localizeDetailValue(part.substring("type:".length())));
-            }
-            else if (part.startsWith("level:"))
-            {
-                extra.add("Lv." + part.substring("level:".length()));
-            }
-        }
-    }
-
-    private static void appendHorseLoreDetails(CaughtMob mob, List<String> status, List<String> variant, List<String> extra)
-    {
-        if (mob.horseData == null || mob.horseData.isEmpty())
-        {
-            return;
-        }
-
-        for (String part : mob.horseData.split(";"))
-        {
-            if (part.startsWith("tamed:") && Boolean.parseBoolean(part.substring("tamed:".length())))
-            {
-                status.add(localizeDetailKey("status", "tamed"));
-            }
-            else if (part.startsWith("saddled:") && Boolean.parseBoolean(part.substring("saddled:".length())))
-            {
-                status.add(localizeDetailKey("status", "saddled"));
-            }
-            else if (part.startsWith("color:"))
-            {
-                variant.add(localizeDetailValue(part.substring("color:".length())));
-            }
-            else if (part.startsWith("style:"))
-            {
-                variant.add(localizeDetailValue(part.substring("style:".length())));
-            }
-            else if (part.startsWith("armor:"))
-            {
-                extra.add(localizeDetailValue(part.substring("armor:".length())));
-            }
-            else if (part.startsWith("jump:"))
-            {
-                extra.add(localizeTemplate("mob-detail.jump", trimDecimal(part.substring("jump:".length()))));
-            }
-        }
-    }
-
-    private static void appendVariantLoreDetails(CaughtMob mob, List<String> status, List<String> variant, List<String> extra)
-    {
-        if (mob.variantData == null || mob.variantData.isEmpty())
-        {
-            return;
-        }
-
+        if (data == null || data.isEmpty()) return;
         boolean tamed = false;
-        for (String part : mob.variantData.split(";"))
+        for (String part : data.split(";"))
         {
-            if (part.startsWith("tamed:") && Boolean.parseBoolean(part.substring("tamed:".length())))
+            int separator = part.indexOf(':');
+            if (separator < 1) continue;
+            String value = part.substring(separator + 1);
+            String key = part.substring(0, separator);
+            switch (key)
             {
-                tamed = true;
-                status.add(localizeDetailKey("status", "tamed"));
-            }
-            else if (part.startsWith("sitting:") && tamed && Boolean.parseBoolean(part.substring("sitting:".length())))
-            {
-                status.add(localizeDetailKey("status", "sitting"));
-            }
-            else if (part.startsWith("cat_type:"))
-            {
-                variant.add(localizeDetailValue(part.substring("cat_type:".length())));
-            }
-            else if (part.startsWith("collar:") && tamed)
-            {
-                extra.add(localizeTemplate("mob-detail.collar", localizeDetailValue(part.substring("collar:".length()))));
-            }
-            else if (part.startsWith("angry:") && tamed && Boolean.parseBoolean(part.substring("angry:".length())))
-            {
-                status.add(localizeDetailKey("status", "angry"));
-            }
-            else if (part.startsWith("parrot_variant:"))
-            {
-                variant.add(localizeDetailValue(part.substring("parrot_variant:".length())));
-            }
-            else if (part.startsWith("rabbit_type:"))
-            {
-                variant.add(localizeDetailValue(part.substring("rabbit_type:".length())));
-            }
-            else if (part.startsWith("fox_type:"))
-            {
-                variant.add(localizeDetailValue(part.substring("fox_type:".length())));
-            }
-            else if (part.startsWith("main_gene:"))
-            {
-                variant.add(localizeTemplate("mob-detail.main-gene", localizeDetailValue(part.substring("main_gene:".length()))));
-            }
-            else if (part.startsWith("hidden_gene:"))
-            {
-                extra.add(localizeTemplate("mob-detail.hidden-gene", localizeDetailValue(part.substring("hidden_gene:".length()))));
-            }
-            else if (part.startsWith("fish_pattern:"))
-            {
-                variant.add(localizeDetailValue(part.substring("fish_pattern:".length())));
-            }
-            else if (part.startsWith("body_color:"))
-            {
-                extra.add(localizeTemplate("mob-detail.body-color", localizeDetailValue(part.substring("body_color:".length()))));
-            }
-            else if (part.startsWith("pattern_color:"))
-            {
-                extra.add(localizeTemplate("mob-detail.pattern-color", localizeDetailValue(part.substring("pattern_color:".length()))));
-            }
-            else if (part.startsWith("axolotl_variant:"))
-            {
-                variant.add(localizeDetailValue(part.substring("axolotl_variant:".length())));
-            }
-            else if (part.startsWith("frog_variant:"))
-            {
-                variant.add(localizeDetailValue(part.substring("frog_variant:".length())));
-            }
-            else if (part.startsWith("llama_color:"))
-            {
-                variant.add(localizeDetailValue(part.substring("llama_color:".length())));
+                case "tamed", "sitting", "saddled", "angry" -> {
+                    if (key.equals("tamed")) tamed = Boolean.parseBoolean(value);
+                    if (Boolean.parseBoolean(value) && (!key.equals("sitting") || tamed))
+                        details.status.add(localizeDetailKey("status", key));
+                }
+                // The individual variant names occur on 2.0 balls.
+                case "variant", "profession", "color", "style", "cat_type", "parrot_variant", "rabbit_type",
+                        "fox_type", "fish_pattern", "axolotl_variant", "frog_variant", "llama_color" ->
+                        details.variant.add(localizeDetailValue(value));
+                case "level" -> details.extra.add("Lv." + value);
+                case "type", "armor" -> details.extra.add(localizeDetailValue(value));
+                case "jump" -> details.extra.add(localizeTemplate("mob-detail.jump", trimDecimal(value)));
+                case "collar" -> {
+                    if (tamed) details.extra.add(localizeTemplate("mob-detail.collar", localizeDetailValue(value)));
+                }
+                case "main_gene" -> details.variant.add(localizeTemplate("mob-detail.main-gene", localizeDetailValue(value)));
+                case "hidden_gene", "body_color", "pattern_color" ->
+                        details.extra.add(localizeTemplate("mob-detail." + key.replace('_', '-'), localizeDetailValue(value)));
+                default -> { /* Ignore traits added in newer lore formats. */ }
             }
         }
     }
 
     private static String localizeDetailValue(String raw)
     {
-        String normalized = normalizeDetailKey(raw);
-        String key = "mob-detail.value." + normalized;
-        String localized = Settings.lang.getString(key);
-        if (localized == null || localized.isEmpty() || localized.equals(key))
-        {
-            return formatDisplayToken(raw);
-        }
-        return Settings.lang.getColored(key);
+        return localizeDetailKey("value", raw);
     }
 
     private static String localizeDetailKey(String group, String keySuffix)
     {
         String key = "mob-detail." + group + "." + normalizeDetailKey(keySuffix);
-        String localized = Settings.lang.getString(key);
+        String localized = Settings.get().lang.getString(key);
         if (localized == null || localized.isEmpty() || localized.equals(key))
         {
             return formatDisplayToken(keySuffix);
         }
-        return Settings.lang.getColored(key);
+        return Settings.get().lang.getColored(key);
     }
 
     private static String localizeTemplate(String key, String value)
     {
-        String localized = Settings.lang.getString(key);
+        String localized = Settings.get().lang.getString(key);
         if (localized == null || localized.isEmpty() || localized.equals(key))
         {
             return value;
         }
-        return Settings.lang.getColored(key).replace("{value}", value);
+        return Settings.get().lang.getColored(key).replace("{value}", value);
     }
 
     private static String normalizeDetailKey(String raw)
     {
-        return raw == null ? "" : raw.trim().toLowerCase().replace(' ', '_').replace('-', '_');
+        return raw == null ? "" : raw.trim().toLowerCase(java.util.Locale.ROOT).replace(' ', '_').replace('-', '_');
     }
 
     private static String trimDecimal(String raw)
@@ -276,7 +166,7 @@ final class CaughtMobDisplaySupport
             builder.append(Character.toUpperCase(word.charAt(0)));
             if (word.length() > 1)
             {
-                builder.append(word.substring(1).toLowerCase());
+                builder.append(word.substring(1).toLowerCase(java.util.Locale.ROOT));
             }
         }
         return builder.toString();

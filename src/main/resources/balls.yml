@@ -1,4 +1,4 @@
-# 配置文件版本号。插件更新时会自动补充缺失配置，不会覆盖已有自定义内容。
+# 旧版升级会给已存在的内置球补齐缺失的 lore 和 filled-lore，不覆盖自定义内容。
 balls-config-version: 2
 balls:
   example_ball:
@@ -97,8 +97,8 @@ balls:
       ingredients:
         O: OBSIDIAN
         E: ENDER_CHEST
-    # 捕捉成功后满球的 lore；未配置时使用插件默认格式。
-    # 动态变量：{usages}、{max-usages}、{catch-chance}、{mob-name}、{mob-details}、{mob-life}。
+    # 捕捉成功后满球的 lore，未配置时使用插件默认格式。
+    # 动态变量包含 {usages}、{max-usages}、{catch-chance}、{mob-name}、{mob-details} 和 {mob-life}。
     filled-lore:
       - "&6▶ &8{lore-info}"
       - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
@@ -110,15 +110,304 @@ balls:
       - ""
       - "&6▶ &8{lore-usage}"
       - "&7• &f{lore-release}"
-  # lore 文案使用语言占位符，由 lang/zh.yml 或 lang/en.yml 提供。
+  # 空球 lore 和满球 filled-lore 支持 & 颜色代码或 MiniMessage 标签。语言键来自 lang/zh.yml 或 lang/en.yml。
   # 动态变量：{catch-chance} 捕捉概率、{usages} 当前次数、{max-usages} 最大次数、{catchable-mobs} 可捕捉生物。
   # 自定义其他精灵球时可参照此格式，保留占位符即可随语言切换。
+  farm_ball:
+    display-name: "&a&l农场球"
+    lore:
+      - "&6▶ &8{lore-info}"
+      - "&a▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&a▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&a▸ &7{lore-catchable}: &f{catchable-mobs}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-throw}"
+      - "&7• &f{lore-release}"
+    filled-lore:
+      - "&6▶ &8{lore-info}"
+      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
+      - "&d▸ &7{lore-mob-details}:"
+      - "&f  {mob-details}"
+      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-release}"
+    head-texture: "https://textures.minecraft.net/texture/10f09f4b7c4f828db6ed9d0827e7232796ae1675e02d83f962dc4557e16159c6"
+    max-usages: 4
+    catch-success: 60.0
+    catchable-entities:
+      - CHICKEN
+      - COW
+      - PIG
+      - RABBIT
+      - SHEEP
+    craft-recipe:
+      enabled: true
+      pattern:
+        - XWX
+        - WEW
+        - XWX
+      ingredients:
+        W: WHEAT
+        E: EGG
+  nether_ball:
+    display-name: "&6&l下界球"
+    lore:
+      - "&6▶ &8{lore-info}"
+      - "&6▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&6▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&6▸ &7{lore-catchable}: &f{catchable-mobs}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-throw}"
+      - "&7• &f{lore-release}"
+    filled-lore:
+      - "&6▶ &8{lore-info}"
+      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
+      - "&d▸ &7{lore-mob-details}:"
+      - "&f  {mob-details}"
+      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-release}"
+    head-texture: "https://textures.minecraft.net/texture/61da6d6200feed2b5faa3c2831a8f41e08b784ee5011f7bfa27ebd5bbe6a71f7"
+    max-usages: 4
+    catch-success: 50.0
+    catchable-entities:
+      - BLAZE
+      - MAGMA_CUBE
+      - WITHER_SKELETON
+      - ZOMBIFIED_PIGLIN
+  end_ball:
+    display-name: "&5&l末地球"
+    lore:
+      - "&6▶ &8{lore-info}"
+      - "&5▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&5▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&5▸ &7{lore-catchable}: &f{catchable-mobs}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-throw}"
+      - "&7• &f{lore-release}"
+    filled-lore:
+      - "&6▶ &8{lore-info}"
+      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
+      - "&d▸ &7{lore-mob-details}:"
+      - "&f  {mob-details}"
+      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-release}"
+    head-texture: "https://textures.minecraft.net/texture/3f7b9a6f06b5e4b12b6abc214e9a312c0797896f2f3452d3bf0fc72f9fb053a"
+    max-usages: 3
+    catch-success: 60.0
+    catchable-entities:
+      - ENDERMAN
+      - ENDERMITE
+      - SHULKER
+  monster_ball:
+    display-name: "&c&l怪物球"
+    lore:
+      - "&6▶ &8{lore-info}"
+      - "&c▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&c▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&c▸ &7{lore-catchable}: &f{catchable-mobs}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-throw}"
+      - "&7• &f{lore-release}"
+    filled-lore:
+      - "&6▶ &8{lore-info}"
+      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
+      - "&d▸ &7{lore-mob-details}:"
+      - "&f  {mob-details}"
+      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-release}"
+    head-texture: "https://textures.minecraft.net/texture/67752aea0bf348d5f5a21ddd743240d922b2ec86179fd0f41f4373f5ff4fe0ef"
+    max-usages: 4
+    catch-success: 50.0
+    catchable-entities:
+      - CREEPER
+      - HUSK
+      - SKELETON
+      - STRAY
+      - ZOMBIE
+  villager_ball:
+    display-name: "&e&l村民球"
+    lore:
+      - "&6▶ &8{lore-info}"
+      - "&e▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&e▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&e▸ &7{lore-catchable}: &f{catchable-mobs}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-throw}"
+      - "&7• &f{lore-release}"
+    filled-lore:
+      - "&6▶ &8{lore-info}"
+      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
+      - "&d▸ &7{lore-mob-details}:"
+      - "&f  {mob-details}"
+      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-release}"
+    head-texture: "https://textures.minecraft.net/texture/f5e3c33e432e1c1e0490431586d111c7eb87a53d37e0f91d02104c1b956dd6c1"
+    max-usages: 5
+    catch-success: 45.0
+    catchable-entities:
+      - VILLAGER
+      - ZOMBIE_VILLAGER
+      - WANDERING_TRADER
+      - IRON_GOLEM
+      - SNOW_GOLEM
+      - ALLAY
+  friend_ball:
+    display-name: "&f&l好友球"
+    lore:
+      - "&6▶ &8{lore-info}"
+      - "&f▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&f▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&f▸ &7{lore-catchable}: &f{catchable-mobs}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-throw}"
+      - "&7• &f{lore-release}"
+    filled-lore:
+      - "&6▶ &8{lore-info}"
+      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
+      - "&d▸ &7{lore-mob-details}:"
+      - "&f  {mob-details}"
+      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-release}"
+    head-texture: "https://textures.minecraft.net/texture/e03f4c1676045a64c5709fbef9750597797362c6e471a9716d782601dce6fcb9"
+    max-usages: 5
+    catch-success: 45.0
+    catchable-entities:
+      - CAT
+      - OCELOT
+      - PARROT
+      - WOLF
+  horse_ball:
+    display-name: "&7&l马球"
+    lore:
+      - "&6▶ &8{lore-info}"
+      - "&7▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&7▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&7▸ &7{lore-catchable}: &f{catchable-mobs}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-throw}"
+      - "&7• &f{lore-release}"
+    filled-lore:
+      - "&6▶ &8{lore-info}"
+      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
+      - "&d▸ &7{lore-mob-details}:"
+      - "&f  {mob-details}"
+      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-release}"
+    head-texture: "https://textures.minecraft.net/texture/7ffcd905a5a9d2e70460599ec98269d1c7131fab13a32db53ab9643610fa5e3b"
+    max-usages: 5
+    catch-success: 45.0
+    catchable-entities:
+      - HORSE
+      - DONKEY
+      - MULE
+      - SKELETON_HORSE
+      - ZOMBIE_HORSE
+  water_ball:
+    display-name: "&3&l水球"
+    lore:
+      - "&6▶ &8{lore-info}"
+      - "&3▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&3▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&3▸ &7{lore-catchable}: &f{catchable-mobs}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-throw}"
+      - "&7• &f{lore-release}"
+    filled-lore:
+      - "&6▶ &8{lore-info}"
+      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
+      - "&d▸ &7{lore-mob-details}:"
+      - "&f  {mob-details}"
+      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-release}"
+    head-texture: "https://textures.minecraft.net/texture/c353ec3fe05681b96f971ac66fa1337e04b2b1abc5ab54e58e16172e2394"
+    max-usages: 5
+    catch-success: 70.0
+    effects:
+      catch:
+        particle:
+          name: SPLASH
+          amount: 100
+      free:
+        particle:
+          name: SPLASH
+          amount: 80
+    catchable-entities:
+      - COD
+      - SALMON
+      - TROPICAL_FISH
+      - SQUID
+      - TURTLE
+      - DOLPHIN
+  ultra_ball:
+    display-name: "&b&l超级球"
+    lore:
+      - "&6▶ &8{lore-info}"
+      - "&b▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&b▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&b▸ &7{lore-catchable}: &f{catchable-mobs}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-throw}"
+      - "&7• &f{lore-release}"
+    filled-lore:
+      - "&6▶ &8{lore-info}"
+      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
+      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
+      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
+      - "&d▸ &7{lore-mob-details}:"
+      - "&f  {mob-details}"
+      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
+      - ""
+      - "&6▶ &8{lore-usage}"
+      - "&7• &f{lore-release}"
+    head-texture: "https://textures.minecraft.net/texture/51f1eacbbe376557f5d7d3ece594db1338f6663662982cfc658c7a7dc639d77"
+    max-usages: 5
+    catch-success: 70.0
+    catchable-entities:
+      - ALL_ANIMALS
+      - ALL_WATER_MOBS
   master_ball:
     # 物品显示名称，支持 & 颜色代码。
     display-name: "&d&l大师球"
-    # 自定义空球 lore。支持 & 颜色代码、MiniMessage 标签和语言键占位符。
-    # 语言键来自 lang/zh.yml 或 lang/en.yml。
-    # 动态变量：{usages} 当前次数、{max-usages} 最大次数、{catch-chance} 捕捉概率、{catchable-mobs} 可捕捉生物。
     lore:
       - "&6▶ &8{lore-info}"
       - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
@@ -128,8 +417,6 @@ balls:
       - "&6▶ &8{lore-usage}"
       - "&7• &f{lore-throw}"
       - "&7• &f{lore-release}"
-    # 捕捉成功后满球的 lore；未配置时使用插件默认格式。
-    # 动态变量：{usages}、{max-usages}、{catch-chance}、{mob-name}、{mob-details}、{mob-life}。
     filled-lore:
       - "&6▶ &8{lore-info}"
       - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
@@ -178,313 +465,3 @@ balls:
       - ENDER_DRAGON
       - WITHER
       - GHAST
-  farm_ball:
-    display-name: "&a&l农场球"
-    lore:
-      - "&6▶ &8{lore-info}"
-      - "&a▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&a▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&a▸ &7{lore-catchable}: &f{catchable-mobs}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-throw}"
-      - "&7• &f{lore-release}"
-    # 捕捉成功后满球的 lore；未配置时使用插件默认格式。
-    # 动态变量：{usages}、{max-usages}、{catch-chance}、{mob-name}、{mob-details}、{mob-life}。
-    filled-lore:
-      - "&6▶ &8{lore-info}"
-      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
-      - "&d▸ &7{lore-mob-details}:"
-      - "&f  {mob-details}"
-      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-release}"
-    head-texture: "https://textures.minecraft.net/texture/10f09f4b7c4f828db6ed9d0827e7232796ae1675e02d83f962dc4557e16159c6"
-    max-usages: 4
-    catch-success: 60.0
-    catchable-entities:
-      - CHICKEN
-      - COW
-      - PIG
-      - RABBIT
-      - SHEEP
-    craft-recipe:
-      enabled: true
-      pattern:
-        - XWX
-        - WEW
-        - XWX
-      ingredients:
-        W: WHEAT
-        E: EGG
-  nether_ball:
-    display-name: "&6&l下界球"
-    lore:
-      - "&6▶ &8{lore-info}"
-      - "&6▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&6▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&6▸ &7{lore-catchable}: &f{catchable-mobs}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-throw}"
-      - "&7• &f{lore-release}"
-    # 捕捉成功后满球的 lore；未配置时使用插件默认格式。
-    # 动态变量：{usages}、{max-usages}、{catch-chance}、{mob-name}、{mob-details}、{mob-life}。
-    filled-lore:
-      - "&6▶ &8{lore-info}"
-      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
-      - "&d▸ &7{lore-mob-details}:"
-      - "&f  {mob-details}"
-      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-release}"
-    head-texture: "https://textures.minecraft.net/texture/61da6d6200feed2b5faa3c2831a8f41e08b784ee5011f7bfa27ebd5bbe6a71f7"
-    max-usages: 4
-    catch-success: 50.0
-    catchable-entities:
-      - BLAZE
-      - MAGMA_CUBE
-      - WITHER_SKELETON
-      - ZOMBIFIED_PIGLIN
-  end_ball:
-    display-name: "&5&l末地球"
-    lore:
-      - "&6▶ &8{lore-info}"
-      - "&5▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&5▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&5▸ &7{lore-catchable}: &f{catchable-mobs}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-throw}"
-      - "&7• &f{lore-release}"
-    # 捕捉成功后满球的 lore；未配置时使用插件默认格式。
-    # 动态变量：{usages}、{max-usages}、{catch-chance}、{mob-name}、{mob-details}、{mob-life}。
-    filled-lore:
-      - "&6▶ &8{lore-info}"
-      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
-      - "&d▸ &7{lore-mob-details}:"
-      - "&f  {mob-details}"
-      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-release}"
-    head-texture: "https://textures.minecraft.net/texture/3f7b9a6f06b5e4b12b6abc214e9a312c0797896f2f3452d3bf0fc72f9fb053a"
-    max-usages: 3
-    catch-success: 60.0
-    catchable-entities:
-      - ENDERMAN
-      - ENDERMITE
-      - SHULKER
-  monster_ball:
-    display-name: "&c&l怪物球"
-    lore:
-      - "&6▶ &8{lore-info}"
-      - "&c▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&c▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&c▸ &7{lore-catchable}: &f{catchable-mobs}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-throw}"
-      - "&7• &f{lore-release}"
-    # 捕捉成功后满球的 lore；未配置时使用插件默认格式。
-    # 动态变量：{usages}、{max-usages}、{catch-chance}、{mob-name}、{mob-details}、{mob-life}。
-    filled-lore:
-      - "&6▶ &8{lore-info}"
-      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
-      - "&d▸ &7{lore-mob-details}:"
-      - "&f  {mob-details}"
-      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-release}"
-    head-texture: "https://textures.minecraft.net/texture/67752aea0bf348d5f5a21ddd743240d922b2ec86179fd0f41f4373f5fff4fe0ef"
-    max-usages: 4
-    catch-success: 50.0
-    catchable-entities:
-      - CREEPER
-      - HUSK
-      - SKELETON
-      - STRAY
-      - ZOMBIE
-  villager_ball:
-    display-name: "&e&l村民球"
-    lore:
-      - "&6▶ &8{lore-info}"
-      - "&e▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&e▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&e▸ &7{lore-catchable}: &f{catchable-mobs}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-throw}"
-      - "&7• &f{lore-release}"
-    # 捕捉成功后满球的 lore；未配置时使用插件默认格式。
-    # 动态变量：{usages}、{max-usages}、{catch-chance}、{mob-name}、{mob-details}、{mob-life}。
-    filled-lore:
-      - "&6▶ &8{lore-info}"
-      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
-      - "&d▸ &7{lore-mob-details}:"
-      - "&f  {mob-details}"
-      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-release}"
-    head-texture: "https://textures.minecraft.net/texture/f5e3c33e432e1c1e0490431586d111c7eb87a53d37e0f91d02104c1b956dd6c1"
-    max-usages: 5
-    catch-success: 45.0
-    catchable-entities:
-      - VILLAGER
-      - ZOMBIE_VILLAGER
-      - WANDERING_TRADER
-      - IRON_GOLEM
-      - SNOW_GOLEM
-      - ALLAY
-  friend_ball:
-    display-name: "&f&l好友球"
-    lore:
-      - "&6▶ &8{lore-info}"
-      - "&f▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&f▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&f▸ &7{lore-catchable}: &f{catchable-mobs}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-throw}"
-      - "&7• &f{lore-release}"
-    # 捕捉成功后满球的 lore；未配置时使用插件默认格式。
-    # 动态变量：{usages}、{max-usages}、{catch-chance}、{mob-name}、{mob-details}、{mob-life}。
-    filled-lore:
-      - "&6▶ &8{lore-info}"
-      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
-      - "&d▸ &7{lore-mob-details}:"
-      - "&f  {mob-details}"
-      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-release}"
-    head-texture: "https://textures.minecraft.net/texture/e03f4c1676045a64c5709fbef9750597797362c6e471a9716d782601dce6fcb9"
-    max-usages: 5
-    catch-success: 45.0
-    catchable-entities:
-      - CAT
-      - OCELOT
-      - PARROT
-      - WOLF
-  horse_ball:
-    display-name: "&7&l马球"
-    lore:
-      - "&6▶ &8{lore-info}"
-      - "&7▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&7▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&7▸ &7{lore-catchable}: &f{catchable-mobs}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-throw}"
-      - "&7• &f{lore-release}"
-    # 捕捉成功后满球的 lore；未配置时使用插件默认格式。
-    # 动态变量：{usages}、{max-usages}、{catch-chance}、{mob-name}、{mob-details}、{mob-life}。
-    filled-lore:
-      - "&6▶ &8{lore-info}"
-      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
-      - "&d▸ &7{lore-mob-details}:"
-      - "&f  {mob-details}"
-      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-release}"
-    head-texture: "https://textures.minecraft.net/texture/7ffcd905a5a9d2e70460599ec98269d1c7131fab13a32db53ab9643610fa5e3b"
-    max-usages: 5
-    catch-success: 45.0
-    catchable-entities:
-      - HORSE
-      - DONKEY
-      - MULE
-      - SKELETON_HORSE
-      - ZOMBIE_HORSE
-  water_ball:
-    display-name: "&3&l水球"
-    lore:
-      - "&6▶ &8{lore-info}"
-      - "&3▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&3▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&3▸ &7{lore-catchable}: &f{catchable-mobs}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-throw}"
-      - "&7• &f{lore-release}"
-    # 捕捉成功后满球的 lore；未配置时使用插件默认格式。
-    # 动态变量：{usages}、{max-usages}、{catch-chance}、{mob-name}、{mob-details}、{mob-life}。
-    filled-lore:
-      - "&6▶ &8{lore-info}"
-      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
-      - "&d▸ &7{lore-mob-details}:"
-      - "&f  {mob-details}"
-      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-release}"
-    head-texture: "https://textures.minecraft.net/texture/c353ec3fe05681b96f971ac66fa1337e04b2b1abc5ab54e58e16172e2394"
-    max-usages: 5
-    catch-success: 70.0
-    effects:
-      catch:
-        particle:
-          name: SPLASH
-          amount: 100
-      free:
-        particle:
-          name: SPLASH
-          amount: 80
-    catchable-entities:
-      - COD
-      - SALMON
-      - TROPICAL_FISH
-      - SQUID
-      - TURTLE
-      - DOLPHIN
-  ultra_ball:
-    display-name: "&b&l超级球"
-    lore:
-      - "&6▶ &8{lore-info}"
-      - "&b▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&b▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&b▸ &7{lore-catchable}: &f{catchable-mobs}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-throw}"
-      - "&7• &f{lore-release}"
-    # 捕捉成功后满球的 lore；未配置时使用插件默认格式。
-    # 动态变量：{usages}、{max-usages}、{catch-chance}、{mob-name}、{mob-details}、{mob-life}。
-    filled-lore:
-      - "&6▶ &8{lore-info}"
-      - "&d▸ &7{lore-usages}: &f{usages}&7/&f{max-usages}"
-      - "&d▸ &7{lore-catch-chance}: &f{catch-chance}"
-      - "&d▸ &7{lore-mob-name}: &f{mob-name}"
-      - "&d▸ &7{lore-mob-details}:"
-      - "&f  {mob-details}"
-      - "&d▸ &7{lore-mob-life}: &f{mob-life}"
-      - ""
-      - "&6▶ &8{lore-usage}"
-      - "&7• &f{lore-release}"
-    head-texture: "https://textures.minecraft.net/texture/51f1eacbbe376557f5d7d3ece594db1338f6663662982cfc658c7a7dc639d77"
-    max-usages: 5
-    catch-success: 70.0
-    catchable-entities:
-      - ALL_ANIMALS
-      - ALL_WATER_MOBS

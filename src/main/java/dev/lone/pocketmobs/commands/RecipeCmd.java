@@ -1,13 +1,15 @@
 package dev.lone.pocketmobs.commands;
 
+import dev.lone.pocketmobs.Constants;
 import dev.lone.pocketmobs.Main;
 import dev.lone.pocketmobs.Settings;
-import dev.lone.pocketmobs.Constants;
 import dev.lone.pocketmobs.data.Ball;
 import dev.lone.pocketmobs.utils.ActionBar;
-import dev.lone.pocketmobs.utils.InvUtil;
+import dev.lone.pocketmobs.utils.Sched;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -15,25 +17,44 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryCloseEvent;
-import org.bukkit.event.inventory.InventoryType;
-import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
-import net.milkbowl.vault.economy.Economy;
-
 import java.util.List;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
-public class RecipeCmd implements Listener
+public final class RecipeCmd implements Listener
 {
-    ConcurrentHashMap<UUID, Ball> buying = new ConcurrentHashMap<>();
-    private final Set<UUID> openingConfirmGui = ConcurrentHashMap.newKeySet();
+    private static final int BUY = 49, BACK = 53, CONFIRM = 21, CANCEL = 23;
+    private static final int PAGE_SIZE = 45;
+    private enum Screen { LIST, RECIPE, CONFIRM }
+
+    /** Identity and selection live with the open inventory, independent of localized titles. */
+    private static final class Menu implements InventoryHolder
+    {
+        final Screen screen;
+        final Settings settings;
+        final Ball selected;
+        final int page;
+        final Inventory inventory;
+        boolean pending;
+
+        Menu(Screen screen, Settings settings, Ball selected, int page, String title)
+        {
+            this.screen = screen;
+            this.settings = settings;
+            this.selected = selected;
+            this.page = page;
+            inventory = Bukkit.createInventory(this, 54, settings.lang.component(title));
+        }
+
+        @Override
+        public @NotNull Inventory getInventory() { return inventory; }
+    }
 
     public RecipeCmd()
     {
@@ -43,301 +64,132 @@ public class RecipeCmd implements Listener
     public void cleanup()
     {
         HandlerList.unregisterAll(this);
-        buying.clear();
-        openingConfirmGui.clear();
     }
 
     public boolean handle(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args)
     {
-        if(!(sender instanceof Player))
-            return true;
-
-        Player player = (Player) sender;
+        if (!(sender instanceof Player player)) return true;
         if (player.hasPermission(Constants.Permissions.USER_RECIPES))
-            showRecipesView(player);
+            showList(player, Settings.get(), 0);
         else
-            player.sendMessage(Settings.lang.getColored("no-permission") + ChatColor.WHITE + Constants.Permissions.USER_RECIPES);
-
+            CommandUtils.denied(player, Constants.Permissions.USER_RECIPES);
         return true;
     }
 
-    public static void showRecipesView(Player player)
+    private static ItemStack icon(Material material, Component name, String lore)
     {
-        Inventory gui = Bukkit.createInventory(null, 9*6, Settings.lang.getColored("balls"));
-        for(Ball entry : Main.inst.ballsManager.balls)
-            gui.addItem(entry.getItemStack());
+        ItemStack stack = new ItemStack(material);
+        stack.editMeta(meta -> {
+            meta.displayName(name.decoration(TextDecoration.ITALIC, false));
+            if (lore != null)
+                meta.lore(List.of(LegacyComponentSerializer.legacySection().deserialize(lore).decoration(TextDecoration.ITALIC, false)));
+        });
+        return stack;
+    }
+
+    private static void showList(Player player, Settings settings, int page)
+    {
+        Menu menu = new Menu(Screen.LIST, settings, null, page, "balls");
+        List<Ball> balls = settings.balls.balls;
+        int first = page * PAGE_SIZE;
+        for (int slot = 0; slot < PAGE_SIZE && first + slot < balls.size(); slot++)
+            menu.inventory.setItem(slot, balls.get(first + slot).getItemStack());
+        if (page > 0) menu.inventory.setItem(45, icon(Material.ARROW, settings.lang.component("previous-page"), null));
+        if (first + PAGE_SIZE < balls.size())
+            menu.inventory.setItem(53, icon(Material.ARROW, settings.lang.component("next-page"), null));
+        player.openInventory(menu.inventory);
+    }
+
+    private static boolean canBuy(Player player, Ball ball)
+    {
+        return ball != null && Main.economy != null && ball.buyAmount > 0 && ball.buyPrice > 0
+                && Double.isFinite(ball.buyPrice) && player.hasPermission(Constants.Permissions.USER_BUY + "." + ball.name);
+    }
+
+    private static void showRecipe(Player player, Settings settings, int page, Ball ball)
+    {
+        Menu menu = new Menu(Screen.RECIPE, settings, ball, page, "recipe");
+        Inventory gui = menu.inventory;
+        ItemStack filler = icon(Material.LIGHT_GRAY_STAINED_GLASS_PANE, Component.empty(), null);
+        for (int slot = 0; slot < gui.getSize(); slot++) gui.setItem(slot, filler);
+
+        ItemStack result = ball.getItemStack();
+        List<ItemStack> ingredients = settings.balls.getRecipeItems(result);
+        ItemStack unavailable = icon(Material.BLACK_STAINED_GLASS_PANE, settings.lang.component("no-recipe"), null);
+        for (int i = 0; i < 9; i++)
+            gui.setItem(10 + i % 3 + (i / 3) * 9, ingredients == null ? unavailable : ingredients.get(i));
+        gui.setItem(25, ball.recipe == null ? result : ball.recipe.getResult());
+        if (canBuy(player, ball))
+            gui.setItem(BUY, icon(Material.EMERALD, settings.lang.component("buy"), settings.lang.getColored("buy-lore")
+                    .replace("{price}", Double.toString(ball.buyPrice)).replace("{amount}", Integer.toString(ball.buyAmount))));
+        gui.setItem(BACK, icon(Material.SPIDER_EYE, settings.lang.component("back"), null));
         player.openInventory(gui);
     }
 
-    public static void showConfirmGUI(Player player)
+    private static void showConfirm(Player player, Menu previous)
     {
-        Inventory gui = Bukkit.createInventory(null, 9*6, Settings.lang.getColored("confirm-buy"));
-
-        InvUtil.createDisplay(new ItemStack(Material.GREEN_STAINED_GLASS_PANE), gui, 3 + 9 * 2,
-                                 Settings.lang.getColored("confirm"), "");
-
-        InvUtil.createDisplay(new ItemStack(Material.RED_STAINED_GLASS_PANE), gui, 5 + 9 * 2,
-                                 Settings.lang.getColored("cancel"), "");
-
-        player.openInventory(gui);
-    }
-
-    private static double getBalance(Player player)
-    {
-        Economy economy = (Economy) Main.economy;
-        if (economy == null)
-        {
-            if (Settings.debug)
-                Main.inst.getLogger().warning("Economy provider is unavailable, cannot query balance.");
-            return -1;
-        }
-        return economy.getBalance(player);
-    }
-
-    private static boolean withdrawPlayer(Player player, double amount)
-    {
-        Economy economy = (Economy) Main.economy;
-        if (economy == null)
-        {
-            if (Settings.debug)
-                Main.inst.getLogger().warning("Economy provider is unavailable, cannot withdraw money.");
-            return false;
-        }
-        return economy.withdrawPlayer(player, amount).transactionSuccess();
-    }
-
-    private static boolean depositPlayer(Player player, double amount)
-    {
-        Economy economy = (Economy) Main.economy;
-        if (economy == null)
-            return false;
-        return economy.depositPlayer(player, amount).transactionSuccess();
-    }
-
-    private static boolean canFitItem(Player player, ItemStack itemStack)
-    {
-        Inventory simulatedInventory = Bukkit.createInventory(null, player.getInventory().getSize());
-        simulatedInventory.setContents(player.getInventory().getStorageContents().clone());
-        return simulatedInventory.addItem(itemStack.clone()).isEmpty();
+        Settings settings = previous.settings;
+        Menu menu = new Menu(Screen.CONFIRM, settings, previous.selected, previous.page, "confirm-buy");
+        menu.inventory.setItem(CONFIRM, icon(Material.GREEN_STAINED_GLASS_PANE, settings.lang.component("confirm"), null));
+        menu.inventory.setItem(CANCEL, icon(Material.RED_STAINED_GLASS_PANE, settings.lang.component("cancel"), null));
+        player.openInventory(menu.inventory);
     }
 
     @EventHandler
-    public void recipeGUIClick(InventoryClickEvent e)
+    public void onDrag(InventoryDragEvent event)
     {
-        if(e.getInventory().getType() != InventoryType.CHEST)
-            return;
-        if (!e.getView().getTitle().equalsIgnoreCase(Settings.lang.getColored("balls")))
-            return;
-        if(e.getCurrentItem() == null || e.getCurrentItem().getType() == Material.AIR)
-            return;
-
-        e.setCancelled(true);
-
-        if(!InvUtil.hasClickedTop(e))
-            return;
-
-        Player player = (Player)e.getWhoClicked();
-        Inventory recipeGUI = Bukkit.createInventory(null, 9*6, Settings.lang.getColored("recipe"));
-        Ball ballConfig = Main.inst.ballsManager.byItemStack(e.getCurrentItem());
-        if (ballConfig == null)
-        {
-            player.closeInventory();
-            return;
-        }
-
-        for(int i=0;i<recipeGUI.getSize();i++)
-            InvUtil.createDisplay(new ItemStack(Material.LIGHT_GRAY_STAINED_GLASS_PANE), recipeGUI, i,
-                                     " ", "");
-
-        List<ItemStack> items = Main.inst.ballsManager.getRecipeItems(e.getCurrentItem());
-        if(items == null)
-        {
-            ItemStack black = new ItemStack(Material.BLACK_STAINED_GLASS_PANE);
-            InvUtil.createDisplay(black, recipeGUI, 1 + 9 * 1, Settings.lang.getColored("no-recipe"), "");
-            InvUtil.createDisplay(black, recipeGUI, 2 + 9 * 1, Settings.lang.getColored("no-recipe"), "");
-            InvUtil.createDisplay(black, recipeGUI, 3 + 9 * 1, Settings.lang.getColored("no-recipe"), "");
-
-            InvUtil.createDisplay(black, recipeGUI, 10 + 9 * 1, Settings.lang.getColored("no-recipe"), "");
-            InvUtil.createDisplay(black, recipeGUI, 11 + 9 * 1, Settings.lang.getColored("no-recipe"), "");
-            InvUtil.createDisplay(black, recipeGUI, 12 + 9 * 1, Settings.lang.getColored("no-recipe"), "");
-
-            InvUtil.createDisplay(black, recipeGUI, 19 + 9 * 1, Settings.lang.getColored("no-recipe"), "");
-            InvUtil.createDisplay(black, recipeGUI, 20 + 9 * 1, Settings.lang.getColored("no-recipe"), "");
-            InvUtil.createDisplay(black, recipeGUI, 21 + 9 * 1, Settings.lang.getColored("no-recipe"), "");
-        }
-        else
-        {
-            for (int i = 0; i < Math.min(items.size(), 9); i++)
-            {
-                int slot = 1 + 9 * 1 + (i % 3) + (i / 3) * 9;
-                recipeGUI.setItem(slot, items.get(i));
-            }
-        }
-
-        recipeGUI.setItem(16+9*1, e.getCurrentItem());
-
-        if(ballConfig.buyPrice != -1 && player.hasPermission("pocketmob.user.buy." + ballConfig.name))
-        {
-            InvUtil.createDisplay(new ItemStack(Material.EMERALD), recipeGUI, 49,
-                                     Settings.lang.getColored("buy"),
-                                     Settings.lang.getColored("buy-lore")
-                                             .replace("{price}", ballConfig.buyPrice + "")
-                                             .replace("{amount}", ballConfig.buyAmount + "")
-            );
-            buying.put(player.getUniqueId(), ballConfig);
-        }
-
-        InvUtil.createDisplay(new ItemStack(Material.SPIDER_EYE), recipeGUI, 53,
-                                  Settings.lang.getColored("back"), "");
-
-        player.openInventory(recipeGUI);
+        if (event.getView().getTopInventory().getHolder(false) instanceof Menu) event.setCancelled(true);
     }
 
     @EventHandler
-    public void recipeGUIClick_preview(InventoryClickEvent e)
+    public void onClick(InventoryClickEvent event)
     {
-        if(e.getInventory().getType() != InventoryType.CHEST || e.getCurrentItem() == null || e.getCurrentItem().getType() == Material.AIR)
-            return;
-        if (!e.getView().getTitle().equalsIgnoreCase(Settings.lang.getColored("recipe")))
-            return;
+        if (!(event.getView().getTopInventory().getHolder(false) instanceof Menu menu)) return;
+        boolean denied = event.isCancelled();
+        event.setCancelled(true);
+        int slot = event.getRawSlot();
+        if (event.getClick() != ClickType.LEFT && event.getClick() != ClickType.RIGHT) return;
+        if (denied || menu.pending || slot < 0 || slot >= menu.inventory.getSize()
+                || !(event.getWhoClicked() instanceof Player player) || menu.inventory.getItem(slot) == null) return;
 
-        e.setCancelled(true);
-
-        if(!e.getCurrentItem().hasItemMeta())
-            return;
-
-        if(matchGUIIconName(e.getCurrentItem(), "back"))
-        {
-            buying.remove(((Player) e.getWhoClicked()).getUniqueId());
-            showRecipesView((Player)e.getWhoClicked());
-        }
-        else if(matchGUIIconName(e.getCurrentItem(), "buy"))
-        {
-            Player player = (Player) e.getWhoClicked();
-            openingConfirmGui.add(player.getUniqueId());
-            showConfirmGUI(player);
-        }
-    }
-
-    @EventHandler
-    public void buyClick(InventoryClickEvent e)
-    {
-        if(e.getInventory().getType() != InventoryType.CHEST || e.getCurrentItem() == null || e.getCurrentItem().getType() == Material.AIR)
-            return;
-        if (!e.getView().getTitle().equalsIgnoreCase(Settings.lang.getColored("confirm-buy")))
-            return;
-
-        e.setCancelled(true);
-
-        Player player = (Player) e.getWhoClicked();
-
-        if(matchGUIIconName(e.getCurrentItem(), "confirm"))
-        {
-            Ball ballConfig = buying.get(player.getUniqueId());
-            if (ballConfig == null)
+        // Bukkit forbids opening/closing a view in InventoryClickEvent. Reject duplicate
+        // clicks and stale confirmations if the viewer closes or configuration changes.
+        menu.pending = true;
+        Sched.runAtEntity(player, () -> {
+            menu.pending = false;
+            if (player.getOpenInventory().getTopInventory().getHolder(false) != menu) return;
+            Settings settings = menu.settings;
+            if (settings != Settings.get() || !player.hasPermission(Constants.Permissions.USER_RECIPES))
             {
                 player.closeInventory();
                 return;
             }
-
-            if (Main.economy == null)
+            switch (menu.screen)
             {
-                ActionBar.send(player, Settings.lang.getColored("economy-not-available"));
-                player.closeInventory();
-                buying.remove(player.getUniqueId());
-                return;
-            }
-
-            double balance = getBalance(player);
-            if(balance < 0)
-            {
-                ActionBar.send(player, Settings.lang.getColored("balance-query-failed"));
-                player.closeInventory();
-                buying.remove(player.getUniqueId());
-                return;
-            }
-
-            if(balance >= ballConfig.buyPrice)
-            {
-                ItemStack toGive = ballConfig.getItemStack().clone();
-                toGive.setAmount(ballConfig.buyAmount);
-
-                if (!canFitItem(player, toGive))
-                {
-                    ActionBar.send(player, Settings.lang.getColored("inventory-full"));
-                    player.closeInventory();
-                    buying.remove(player.getUniqueId());
-                    return;
-                }
-
-                if (withdrawPlayer(player, ballConfig.buyPrice))
-                {
-                    try
+                case LIST -> {
+                    if (slot == 45 && menu.page > 0) showList(player, settings, menu.page - 1);
+                    else if (slot == 53) showList(player, settings, menu.page + 1);
+                    else if (slot < PAGE_SIZE)
                     {
-                        InvUtil.giveItem(player, toGive);
-                        ActionBar.send(player, Settings.lang.getColored("successfully-bought").replace("{name}", ballConfig.displayName));
-                    }
-                    catch (Exception ex)
-                    {
-                        Main.inst.getLogger().warning("Failed to deliver purchased item: " + ex.getMessage());
-                        if (!depositPlayer(player, ballConfig.buyPrice))
-                        {
-                            Main.inst.getLogger().warning("Failed to refund player after purchase delivery failure: " + player.getName());
-                        }
-                        ActionBar.send(player, Settings.lang.getColored("purchase-delivery-failed"));
+                        int index = menu.page * PAGE_SIZE + slot;
+                        if (index < settings.balls.balls.size())
+                            showRecipe(player, settings, menu.page, settings.balls.balls.get(index));
                     }
                 }
-                else
-                {
-                    ActionBar.send(player, Settings.lang.getColored("withdraw-failed"));
+                case RECIPE -> {
+                    if (slot == BACK) showList(player, settings, menu.page);
+                    else if (slot == BUY && canBuy(player, menu.selected)) showConfirm(player, menu);
+                }
+                case CONFIRM -> {
+                    if (slot == CANCEL) showList(player, settings, menu.page);
+                    else if (slot == CONFIRM)
+                    {
+                        player.closeInventory();
+                        if (settings != Settings.get() || !canBuy(player, menu.selected)) return;
+                        ActionBar.send(player, VaultShop.purchase(player, menu.selected, settings.lang));
+                    }
                 }
             }
-            else
-            {
-                ActionBar.send(player, Settings.lang.getColored("insufficient-money"));
-            }
-            player.closeInventory();
-            buying.remove(player.getUniqueId());
-        }
-        else if(matchGUIIconName(e.getCurrentItem(), "cancel"))
-        {
-            buying.remove(player.getUniqueId());
-            showRecipesView(player);
-        }
-    }
-
-    boolean matchGUIIconName(ItemStack itemStack, String configStr)
-    {
-        if (!itemStack.hasItemMeta() || itemStack.getItemMeta() == null)
-            return false;
-        return ChatColor.stripColor(itemStack.getItemMeta().getDisplayName())
-                .equals(ChatColor.stripColor(Settings.lang.getColored(configStr)));
-    }
-
-    @EventHandler
-    public void onPlayerQuit(PlayerQuitEvent e)
-    {
-        buying.remove(e.getPlayer().getUniqueId());
-        openingConfirmGui.remove(e.getPlayer().getUniqueId());
-    }
-
-    @EventHandler
-    public void onInventoryClose(InventoryCloseEvent e)
-    {
-        if (!(e.getPlayer() instanceof Player player))
-        {
-            return;
-        }
-
-        String title = e.getView().getTitle();
-        if (title.equalsIgnoreCase(Settings.lang.getColored("recipe")) && openingConfirmGui.remove(player.getUniqueId()))
-        {
-            return;
-        }
-
-        if (title.equalsIgnoreCase(Settings.lang.getColored("recipe")) || title.equalsIgnoreCase(Settings.lang.getColored("confirm-buy")))
-        {
-            buying.remove(player.getUniqueId());
-        }
+        }, null);
     }
 }

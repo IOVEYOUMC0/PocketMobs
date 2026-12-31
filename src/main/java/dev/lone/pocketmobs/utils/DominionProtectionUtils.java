@@ -1,176 +1,79 @@
 package dev.lone.pocketmobs.utils;
 
-import dev.lone.pocketmobs.Main;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Monster;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Villager;
-import org.bukkit.plugin.Plugin;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.UUID;
 
-/**
- * Optional Dominion integration without a compile-time dependency.
- */
+/** Optional Dominion checks for player throws. Use the API's declared DTO types. */
 public final class DominionProtectionUtils
 {
-    private static final String DOMINION_PLUGIN = "Dominion";
-    private static final String API_CLASS = "cn.lunadeer.dominion.api.DominionAPI";
-    private static final String PRI_FLAG_CLASS = "cn.lunadeer.dominion.api.dtos.flag.PriFlag";
-    private static final String FLAGS_CLASS = "cn.lunadeer.dominion.api.dtos.flag.Flags";
+    private static final ProtectionHook<Api> DOMINION = new ProtectionHook<>("Dominion", Api::bind);
 
-    private static Method getInstanceMethod;
-    private static Method getDominionMethod;
-    private static Method getPrivilegeMethod;
-    private static Field animalKillingFlag;
-    private static Field monsterKillingFlag;
-    private static Field villagerKillingFlag;
-    private static boolean apiResolved;
-    private static boolean errorLogged;
+    private DominionProtectionUtils() {}
 
-    private DominionProtectionUtils()
-    {
-    }
-
-    /**
-     * Uses Dominion's killing privilege for the mob category being captured.
-     */
     public static boolean canCatchMob(Player player, Entity target, Location location)
     {
-        Plugin dominion = Main.inst.getServer().getPluginManager().getPlugin(DOMINION_PLUGIN);
-        if (dominion == null || !dominion.isEnabled())
-            return true;
-
-        try
-        {
-            resolveApi();
-            if (getInstanceMethod == null || getDominionMethod == null || getPrivilegeMethod == null)
-                return true;
-
-            Object api = getInstanceMethod.invoke(null);
-            Object dominionAtLocation = getDominionMethod.invoke(api, location);
-            if (dominionAtLocation == null)
-                return true;
-
-            Field flagField = target instanceof Villager
-                    ? villagerKillingFlag
-                    : target instanceof Monster ? monsterKillingFlag : animalKillingFlag;
-            Object flag = flagField.get(null);
-            return (boolean) getPrivilegeMethod.invoke(api, location, flag, player);
-        }
-        catch (ReflectiveOperationException | ClassCastException | LinkageError exception)
-        {
-            logIntegrationError(exception);
-            return true;
-        }
+        return DOMINION.allows(api -> api.allows(player, location, target instanceof Villager,
+                target instanceof Monster, false));
     }
 
-    public static boolean canReleaseMob(Player player, EntityType entityType, Location location)
+    public static boolean canReleaseMob(Player player, EntityType type, Location location)
     {
-        Plugin dominion = Main.inst.getServer().getPluginManager().getPlugin(DOMINION_PLUGIN);
-        if (dominion == null || !dominion.isEnabled())
-            return true;
-
-        try
-        {
-            resolveApi();
-            if (getInstanceMethod == null || getDominionMethod == null || getPrivilegeMethod == null)
-                return true;
-
-            Object api = getInstanceMethod.invoke(null);
-            Object dominionAtLocation = getDominionMethod.invoke(api, location);
-            if (dominionAtLocation == null)
-                return true;
-
-            Field flagField = entityType == EntityType.VILLAGER
-                    ? villagerKillingFlag
-                    : isMonster(entityType) ? monsterKillingFlag : animalKillingFlag;
-
-            // Monsters may only be released in the releaser's own Dominion.
-            // This restriction is intentionally stronger than the monster-killing
-            // privilege: guest damage permission must not allow monster spawning in
-            // another player's territory.
-            if (isMonster(entityType))
-            {
-                Method ownerMethod = dominionAtLocation.getClass().getMethod("getOwner");
-                Object owner = ownerMethod.invoke(dominionAtLocation);
-                boolean ownerOrCoOwner = owner instanceof java.util.UUID ownerId
-                        && ownerId.equals(player.getUniqueId());
-
-                if (!ownerOrCoOwner)
-                {
-                    // Dominion has no universal "co-owner" API. A member assigned
-                    // to a group with the monster-killing privilege is treated as a
-                    // co-owner for this monster-release restriction.
-                    Method getMember = api.getClass().getMethod("getMember",
-                            dominionAtLocation.getClass().getInterfaces()[0], Player.class);
-                    Object member = getMember.invoke(api, dominionAtLocation, player);
-                    if (member != null)
-                    {
-                        Method getGroup = api.getClass().getMethod("getGroup", member.getClass().getInterfaces()[0]);
-                        Object group = getGroup.invoke(api, member);
-                        if (group != null)
-                        {
-                            Method getGroupFlag = group.getClass().getMethod("getFlagValue", flagField.getType());
-                            ownerOrCoOwner = Boolean.TRUE.equals(getGroupFlag.invoke(group, flagField.get(null)));
-                        }
-                    }
-                }
-
-                if (!ownerOrCoOwner)
-                    return false;
-            }
-
-            Object flag = flagField.get(null);
-            return (boolean) getPrivilegeMethod.invoke(api, location, flag, player);
-        }
-        catch (ReflectiveOperationException | ClassCastException | LinkageError exception)
-        {
-            logIntegrationError(exception);
-            return true;
-        }
+        return DOMINION.allows(api -> api.allows(player, location, type == EntityType.VILLAGER,
+                isMonster(type), true));
     }
 
-    private static boolean isMonster(EntityType entityType)
+    static boolean isMonster(EntityType type)
     {
-        try
-        {
-            Class<?> monsterClass = entityType.getEntityClass();
-            return monsterClass != null && Monster.class.isAssignableFrom(monsterClass);
-        }
-        catch (LinkageError ignored)
-        {
-            return false;
-        }
+        Class<?> entity = type.getEntityClass();
+        return entity != null && Monster.class.isAssignableFrom(entity);
     }
 
-    private static synchronized void resolveApi() throws ReflectiveOperationException
+    record Api(Method instance, Method claimAt, Method check, Method owner, Method member, Method group,
+               Method groupFlag, Object animalFlag, Object monsterFlag, Object villagerFlag)
     {
-        if (apiResolved)
-            return;
-
-        apiResolved = true;
-        Class<?> apiClass = Class.forName(API_CLASS);
-        getInstanceMethod = apiClass.getMethod("getInstance");
-        getDominionMethod = apiClass.getMethod("getDominion", Location.class);
-        getPrivilegeMethod = apiClass.getMethod("checkPrivilegeFlag", Location.class,
-                Class.forName(PRI_FLAG_CLASS), Player.class);
-
-        Class<?> flagsClass = Class.forName(FLAGS_CLASS);
-        animalKillingFlag = flagsClass.getField("ANIMAL_KILLING");
-        monsterKillingFlag = flagsClass.getField("MONSTER_KILLING");
-        villagerKillingFlag = flagsClass.getField("VILLAGER_KILLING");
-    }
-
-    private static void logIntegrationError(Throwable exception)
-    {
-        if (!errorLogged)
+        static Api bind(ClassLoader loader) throws ReflectiveOperationException
         {
-            errorLogged = true;
-            Main.inst.getLogger().warning("Dominion integration is unavailable: " + exception.getMessage());
+            Class<?> api = loader.loadClass("cn.lunadeer.dominion.api.DominionAPI");
+            Class<?> flag = loader.loadClass("cn.lunadeer.dominion.api.dtos.flag.PriFlag");
+            Class<?> flags = loader.loadClass("cn.lunadeer.dominion.api.dtos.flag.Flags");
+            Method claim = api.getMethod("getDominion", Location.class);
+            Method member = api.getMethod("getMember", claim.getReturnType(), Player.class);
+            Method group = api.getMethod("getGroup", member.getReturnType());
+            return new Api(api.getMethod("getInstance"), claim,
+                    api.getMethod("checkPrivilegeFlag", Location.class, flag, Player.class),
+                    claim.getReturnType().getMethod("getOwner"), member, group,
+                    group.getReturnType().getMethod("getFlagValue", flag),
+                    flags.getField("ANIMAL_KILLING").get(null),
+                    flags.getField("MONSTER_KILLING").get(null),
+                    flags.getField("VILLAGER_KILLING").get(null));
+        }
+
+        boolean allows(Player player, Location location, boolean villager, boolean monster, boolean release)
+                throws ReflectiveOperationException
+        {
+            Object api = instance.invoke(null);
+            Object claim = claimAt.invoke(api, location);
+            if (claim == null) return true;
+            if (monster && release && !mayReleaseMonster(api, claim, player, player.getUniqueId())) return false;
+            Object flag = villager ? villagerFlag : monster ? monsterFlag : animalFlag;
+            return Boolean.TRUE.equals(check.invoke(api, location, flag, player));
+        }
+
+        // A visitor's ordinary killing privilege alone never permits monster release.
+        boolean mayReleaseMonster(Object api, Object claim, Player player, UUID playerId) throws ReflectiveOperationException
+        {
+            if (playerId.equals(owner.invoke(claim))) return true;
+            Object membership = member.invoke(api, claim, player);
+            if (membership == null) return false;
+            Object assignedGroup = group.invoke(api, membership);
+            return assignedGroup != null && Boolean.TRUE.equals(groupFlag.invoke(assignedGroup, monsterFlag));
         }
     }
 }

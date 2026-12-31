@@ -2,8 +2,9 @@ package dev.lone.pocketmobs.commands;
 
 import dev.lone.pocketmobs.Constants;
 import dev.lone.pocketmobs.Settings;
+import dev.lone.pocketmobs.data.Ball;
+import dev.lone.pocketmobs.utils.Sched;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -15,37 +16,43 @@ public class GiveCmd
     {
         if (!sender.hasPermission(Constants.Permissions.ADMIN_GIVE))
         {
-            sender.sendMessage(Settings.lang.getColored("no-permission") + ChatColor.WHITE + Constants.Permissions.ADMIN_GIVE);
+            CommandUtils.denied(sender, Constants.Permissions.ADMIN_GIVE);
             return true;
         }
 
-        if (args.length <= 2)
+        if (args.length < 3 || args.length > 4)
         {
-            sender.sendMessage(Settings.lang.getColored("wrong-command-usage") + ChatColor.AQUA + "/pocketmob give <player> <ball>");
+            CommandUtils.usage(sender, "/pocketmob give <player> <ball> [amount]");
             return true;
         }
 
-        if (!CommandUtils.validateBallName(sender, args[2]))
-            return true;
+        Ball ball = CommandUtils.findBall(sender, args[2]);
+        if (ball == null) return true;
 
         int amount = args.length == 4 ? CommandUtils.parseAmount(sender, args[3]) : 1;
 
-        Player playerToGive = Bukkit.getPlayer(args[1]);
+        Player playerToGive = Bukkit.getPlayerExact(args[1]);
         if (playerToGive == null)
         {
-            sender.sendMessage(Settings.lang.getColored("offline-player"));
+            sender.sendMessage(Settings.get().lang.getColored("offline-player"));
             return true;
         }
 
-        String itemName = CommandUtils.giveBalls(playerToGive, args[2], amount);
-
-        sender.sendMessage(Settings.lang.getColored("given-item")
-                .replace("{item}", itemName)
-                .replace("{player}", playerToGive.getName()));
-
-        playerToGive.sendMessage(Settings.lang.getColored("obtained")
-                .replace("{amount}", String.valueOf(amount))
-                .replace("{item}", itemName));
+        String offline = Settings.get().lang.getColored("offline-player");
+        Sched.runAtEntity(playerToGive, () -> {
+            if (!playerToGive.isOnline())
+            {
+                sender.sendMessage(offline);
+                return;
+            }
+            String itemName = CommandUtils.giveBalls(playerToGive, ball, amount);
+            sender.sendMessage(Settings.get().lang.getColored("given-item")
+                    .replace("{item}", itemName)
+                    .replace("{player}", playerToGive.getName()));
+            playerToGive.sendMessage(Settings.get().lang.getColored("obtained")
+                    .replace("{amount}", String.valueOf(amount))
+                    .replace("{item}", itemName));
+        }, () -> sender.sendMessage(offline));
         return true;
     }
 }

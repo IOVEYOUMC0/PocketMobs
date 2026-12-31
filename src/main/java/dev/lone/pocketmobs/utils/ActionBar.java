@@ -1,17 +1,15 @@
 package dev.lone.pocketmobs.utils;
 
-import net.md_5.bungee.api.ChatMessageType;
-import net.md_5.bungee.api.chat.TextComponent;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.entity.Player;
 
-public class ActionBar
+public final class ActionBar
 {
-    @SuppressWarnings("deprecation")
+    private ActionBar() {}
+
     public static void send(Player player, String text)
     {
-        if (player == null || text == null)
-            return;
-
-        player.spigot().sendMessage(ChatMessageType.ACTION_BAR, new TextComponent(text));
+        if (player != null && text != null)
+            player.sendActionBar(LegacyComponentSerializer.legacySection().deserialize(text));
     }
 }

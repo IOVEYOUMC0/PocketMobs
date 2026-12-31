@@ -4,10 +4,8 @@ import dev.lone.pocketmobs.Constants;
 import dev.lone.pocketmobs.Main;
 import dev.lone.pocketmobs.Settings;
 import dev.lone.pocketmobs.utils.Sched;
-import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -18,38 +16,28 @@ public class ReloadCmd
 
     public boolean handle(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args)
     {
-        if (sender instanceof Player)
+        if (!sender.hasPermission(Constants.Permissions.ADMIN_RELOAD))
         {
-            Player player = (Player) sender;
-            if (!player.hasPermission(Constants.Permissions.ADMIN_RELOAD))
-            {
-                player.sendMessage(Settings.lang.getColored("no-permission") + ChatColor.WHITE + Constants.Permissions.ADMIN_RELOAD);
-                return true;
-            }
+            CommandUtils.denied(sender, Constants.Permissions.ADMIN_RELOAD);
+            return true;
         }
 
         if (!RELOADING.compareAndSet(false, true))
         {
-            sender.sendMessage(ChatColor.YELLOW + "PocketMobs is already reloading.");
+            sender.sendMessage(Settings.get().lang.component("reload-busy"));
             return true;
         }
 
-        sender.sendMessage(ChatColor.YELLOW + "PocketMobs reload started...");
+        sender.sendMessage(Settings.get().lang.component("reload-start"));
         Sched.runGlobal(() -> {
             try
             {
-                if (!Settings.reload())
-                {
-                    sender.sendMessage(ChatColor.RED + "PocketMobs reload failed. Check the server logs for details.");
-                    return;
-                }
-
-                Main.inst.ballsManager.reload();
-                sender.sendMessage(Settings.lang.getColored("reloaded"));
+                Main.inst.reloadSettings();
+                sender.sendMessage(Settings.get().lang.getColored("reloaded"));
             }
             catch (Exception e)
             {
-                sender.sendMessage(ChatColor.RED + "PocketMobs reload failed: " + e.getMessage());
+                sender.sendMessage(Settings.get().lang.component("reload-failed"));
                 Main.inst.getLogger().severe("Failed to reload PocketMobs: " + e.getMessage());
             }
             finally

@@ -1,93 +1,45 @@
 package dev.lone.pocketmobs.utils;
 
-import org.bukkit.Material;
-import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
-import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 
-import java.util.ArrayList;
-import java.util.List;
-
-public class InvUtil
+public final class InvUtil
 {
-    public static boolean hasClickedTop(InventoryClickEvent event)
+    private InvUtil() {}
+
+    /** Plan a purchase in storage slots only. Do not mutate live stacks while checking space. */
+    public static ItemStack[] planDelivery(Inventory inventory, ItemStack template, int amount)
     {
-        return event.getRawSlot() < event.getView().getTopInventory().getSize();
+        if (amount <= 0 || template == null || template.isEmpty()) return null;
+        ItemStack[] plan = inventory.getStorageContents().clone();
+        int max = Math.min(inventory.getMaxStackSize(), template.getMaxStackSize());
+        for (int i = 0; i < plan.length && amount > 0; i++)
+        {
+            ItemStack slot = plan[i];
+            if (slot == null || slot.isEmpty() || slot.getAmount() >= max || !slot.isSimilar(template)) continue;
+            int count = Math.min(amount, max - slot.getAmount());
+            plan[i] = slot.asQuantity(slot.getAmount() + count);
+            amount -= count;
+        }
+        for (int i = 0; i < plan.length && amount > 0; i++)
+        {
+            if (plan[i] != null && !plan[i].isEmpty()) continue;
+            int count = Math.min(amount, max);
+            plan[i] = template.asQuantity(count);
+            amount -= count;
+        }
+        return amount == 0 ? plan : null;
     }
 
-    public static void setItemStackLore(ItemStack item, List<String> lore)
+    public static void giveItem(Player player, ItemStack stack)
     {
-        if (item == null) return;
-        ItemMeta meta = item.getItemMeta();
-        if (meta == null) return;
-        meta.setLore(lore);
-        item.setItemMeta(meta);
-    }
-
-    public static void decrementAmountMainHand(Player player)
-    {
-        if (player == null)
+        for (ItemStack overflow : player.getInventory().addItem(stack).values())
         {
-            return;
-        }
-
-        ItemStack mainHand = player.getInventory().getItemInMainHand();
-        if (mainHand == null || mainHand.getType() == Material.AIR || mainHand.getAmount() <= 0)
-        {
-            return;
-        }
-
-        mainHand.setAmount(mainHand.getAmount() - 1);
-    }
-
-    public static void giveItem(Player player, ItemStack itemStack)
-    {
-        if (player == null || itemStack == null || itemStack.getType() == Material.AIR || itemStack.getAmount() <= 0)
-        {
-            return;
-        }
-
-        player.getInventory().addItem(itemStack).forEach((index, overflow) -> {
-            if (overflow == null || overflow.getType() == Material.AIR || overflow.getAmount() <= 0)
-            {
-                return;
-            }
-
-            Item item = player.getWorld().dropItem(player.getLocation(), overflow);
-            try
-            {
+            player.getWorld().dropItem(player.getLocation(), overflow, item -> {
                 item.setOwner(player.getUniqueId());
-            }
-            catch (NoSuchMethodError e)
-            {
-            }
-            item.setPickupDelay(0);
-        });
-    }
-
-    public static void createDisplay(ItemStack itemStack, Inventory inventory, int slot, String name, String lore)
-    {
-        if (itemStack == null || inventory == null)
-        {
-            return;
+                item.setPickupDelay(0);
+            });
         }
-
-        ItemStack item = itemStack.clone();
-        ItemMeta meta = item.getItemMeta();
-        if (meta == null)
-        {
-            inventory.setItem(slot, item);
-            return;
-        }
-
-        meta.setDisplayName(name);
-        ArrayList<String> loreLines = new ArrayList<>();
-        loreLines.add(lore);
-        meta.setLore(loreLines);
-        item.setItemMeta(meta);
-        inventory.setItem(slot, item);
     }
 }

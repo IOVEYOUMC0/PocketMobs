@@ -1,304 +1,158 @@
 package dev.lone.pocketmobs.utils;
 
-import dev.lone.pocketmobs.Settings;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.md_5.bungee.api.ChatColor;
-import org.bukkit.Bukkit;
-import org.bukkit.configuration.file.FileConfiguration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.logging.Level;
-import java.util.regex.Pattern;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
-public class CustomConfigFile
+/** Loaded once per configuration snapshot, then read-only on region threads. */
+public final class CustomConfigFile
 {
-    private FileConfiguration config;
+    private static final MiniMessage MINI = MiniMessage.miniMessage();
+    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.builder()
+            .character('§').hexColors().useUnusualXRepeatedCharacterHexFormat().build();
+    private static final LegacyComponentSerializer AMPERSAND = LegacyComponentSerializer.legacyAmpersand();
+    private final YamlConfiguration config = new YamlConfiguration();
+    private final Map<String, String> messages = new ConcurrentHashMap<>();
     private final Plugin plugin;
     private final String fileName;
-    private final File configFile;
-    private final boolean needsToBeUpdatedIfDifferentFromResourceFile;
-    private final boolean announceCustomLanguage;
+    private final Path path;
 
-    public CustomConfigFile(Plugin plugin, String fileName, boolean needsToBeUpdatedIfDifferentFromResourceFile, boolean announceCustomLanguage)
+    public CustomConfigFile(Plugin plugin, String fileName)
     {
         this.plugin = plugin;
-        this.fileName = fileName;
-        this.needsToBeUpdatedIfDifferentFromResourceFile = needsToBeUpdatedIfDifferentFromResourceFile;
-        this.announceCustomLanguage = announceCustomLanguage;
-        this.configFile = new File(plugin.getDataFolder(), this.fileName + ".yml");
-
-        config = YamlConfiguration.loadConfiguration(configFile);
-        update();
+        this.fileName = fileName + ".yml";
+        path = plugin.getDataFolder().toPath().resolve(this.fileName);
+        try
+        {
+            if (Files.notExists(path))
+            {
+                Files.createDirectories(path.getParent());
+                try (InputStream bundled = resource(this.fileName))
+                {
+                    Files.copy(bundled, path);
+                }
+            }
+            // loadConfiguration(File) swallows syntax errors and returns an empty file.
+            // Propagate errors so a bad edit cannot silently replace the working catalog.
+            config.load(path.toFile());
+        }
+        catch (IOException | InvalidConfigurationException e)
+        {
+            throw new IllegalArgumentException("Cannot read " + this.fileName + ": " + e.getMessage(), e);
+        }
     }
 
-    public void reloadFromFile()
+    private InputStream resource(String name) throws IOException
     {
-        config = YamlConfiguration.loadConfiguration(configFile);
+        InputStream stream = plugin.getResource(name);
+        if (stream == null) throw new IOException("Missing resource " + name);
+        return stream;
     }
 
-    public void update()
+    public void defaultsFrom(String resourceName)
+    {
+        try (var reader = new InputStreamReader(resource(resourceName + ".yml"), StandardCharsets.UTF_8))
+        {
+            YamlConfiguration defaults = new YamlConfiguration();
+            defaults.load(reader);
+            config.setDefaults(defaults);
+        }
+        catch (IOException | InvalidConfigurationException e)
+        {
+            throw new IllegalArgumentException("Cannot load defaults for " + fileName, e);
+        }
+    }
+
+    /** Only write validated migrations. Keep the original file intact on write failure. */
+    public void save()
     {
         try
         {
-            if (!configFile.exists())
-            {
-                try (InputStream resource = plugin.getResource(this.fileName + ".yml"))
-                {
-                    if (resource == null)
-                    {
-                        throw new IOException("Bundled resource not found: " + this.fileName + ".yml");
-                    }
-                    // lang files live in a lang/ subdir, so create the parent dir before
-                    // copying — Files.copy (unlike the old helper) won't create it.
-                    Files.createDirectories(configFile.getParentFile().toPath());
-                    Files.copy(resource, configFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                }
-            }
-            else if (needsToBeUpdatedIfDifferentFromResourceFile)
-            {
-                InputStream resource = plugin.getResource(this.fileName + ".yml");
-                if (resource == null)
-                {
-                    plugin.getLogger().warning("Bundled resource not found for " + fileName + ".yml, skipping automatic update.");
-                }
-                else
-                {
-                    try (InputStreamReader reader = new InputStreamReader(resource, StandardCharsets.UTF_8))
-                    {
-                        FileConfiguration bundled = YamlConfiguration.loadConfiguration(reader);
-                        for (String key : bundled.getKeys(true))
-                        {
-                            if (!config.contains(key))
-                            {
-                                config.set(key, bundled.get(key));
-                            }
-                        }
-                        config.save(configFile);
-                    }
-                }
-            }
-
-            config.load(configFile);
+            saveAtomically(config, path);
         }
-        catch (Exception e)
+        catch (IOException e)
         {
-            plugin.getLogger().severe("Failed to load config file: " + fileName + ".yml");
-            plugin.getLogger().severe("Error details: " + e.getMessage());
-            logDebugStacktrace("Config load failed for " + fileName + ".yml", e);
-
-            if (announceCustomLanguage && Settings.lang != null)
-            {
-                String msg = Settings.lang.getColored("using-custom-language").replace("{file}", fileName);
-                Bukkit.getServer().getConsoleSender().sendMessage(org.bukkit.ChatColor.YELLOW + msg);
-            }
+            throw new IllegalStateException("Cannot write " + fileName, e);
         }
     }
 
-    // Lang values may use EITHER legacy '&' codes OR MiniMessage tags. renderColors
-    // normalizes them to a legacy §-string (which the client interprets everywhere), so
-    // every call site keeps receiving a plain colored String.
-    private static final MiniMessage MINI = MiniMessage.miniMessage();
-    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacySection();
-    private static final Pattern MINIMESSAGE_TAG = Pattern.compile("<[#/!]?[a-zA-Z0-9_:.#-]+>");
-
-    private static String renderColors(String raw)
+    public static void saveAtomically(YamlConfiguration yaml, Path path) throws IOException
     {
-        if (raw == null)
+        Path temp = Files.createTempFile(path.getParent(), path.getFileName().toString(), ".tmp");
+        try
         {
-            return "";
+            yaml.save(temp.toFile());
+            try
+            {
+                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            }
+            catch (AtomicMoveNotSupportedException ex)
+            {
+                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
+            }
         }
-        // MiniMessage 4.x THROWS if fed a '§' string, so pick the serializer by format:
-        // a value containing a <tag> is parsed as MiniMessage; anything else is treated
-        // as legacy '&' codes. On any MiniMessage parse error, fall back to legacy.
-        if (MINIMESSAGE_TAG.matcher(raw).find())
+        finally
+        {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    public static String renderColors(String raw)
+    {
+        if (raw == null) return "";
+        if (raw.contains("<") && raw.contains(">"))
         {
             try
             {
                 return LEGACY.serialize(MINI.deserialize(raw));
             }
-            catch (Exception ignored)
+            catch (RuntimeException ignored)
             {
+                // Legacy language files may mix literal angle brackets and color codes.
             }
         }
-        return legacyToSection(raw);
-    }
-
-    private static String legacyToSection(String raw)
-    {
-        char[] chars = raw.toCharArray();
-        for (int i = 0; i + 1 < chars.length; i++)
-        {
-            if (chars[i] == '&' && "0123456789abcdefklmnorABCDEFKLMNOR".indexOf(chars[i + 1]) > -1)
-            {
-                chars[i] = '§';
-                chars[i + 1] = Character.toLowerCase(chars[i + 1]);
-            }
-        }
-        return new String(chars);
-    }
-
-    public String getLang(String name)
-    {
-        try
-        {
-            return renderColors(config.getString(name));
-        }
-        catch (NullPointerException exc)
-        {
-            plugin.getLogger().warning("Missing language key '" + name + "' in " + fileName + ".yml");
-            logDebugStacktrace("Missing language key lookup failed for " + name, exc);
-
-            String errorMsg = Settings.lang != null
-                    ? Settings.lang.getColored("error-in-file").replace("{file}", fileName + ".yml")
-                    : "[PocketMobs] Error in file " + fileName + ".yml";
-            String keyMsg = Settings.lang != null
-                    ? Settings.lang.getColored("key-not-found").replace("{key}", name)
-                    : " '" + name + "' not found.";
-
-            broadcastToConsoleAndOps("[PocketMobs] " + ChatColor.RED + errorMsg + keyMsg);
-        }
-
-        return ChatColor.RED + "ErrorInLangFile " + fileName + ".yml";
+        if (raw.indexOf('&') < 0) return raw;
+        return LEGACY.serialize(AMPERSAND.deserialize(raw));
     }
 
     public String getColored(String name)
     {
-        if (hasKey(name))
-        {
-            return renderColors(config.getString(name));
-        }
+        return messages.computeIfAbsent(name, key -> {
+            String value = config.getString(key);
+            if (value != null) return renderColors(value);
+            plugin.getLogger().warning("Missing key " + key + " in " + fileName);
+            return "§7[" + key + "]";
+        });
+    }
 
-        String errorMsg = ChatColor.RED + "[PocketMobs] Missing language key: " + name;
-        Bukkit.getConsoleSender().sendMessage(errorMsg);
-        return ChatColor.GRAY + "[" + name + "]";
+    public Component component(String key)
+    {
+        return LEGACY.deserialize(getColored(key));
     }
 
     public String getStripped(String name)
     {
-        return ChatColor.stripColor(getColored(name));
+        return PlainTextComponentSerializer.plainText().serialize(component(name));
     }
 
-    public FileConfiguration getConfig()
-    {
-        return config;
-    }
-
-    public String getFileName()
-    {
-        return fileName;
-    }
-
-    public boolean existsOnDisk()
-    {
-        return configFile.exists();
-    }
-
-    public void set(String path, Object value)
-    {
-        this.config.set(path, value);
-    }
-
-    public void save()
-    {
-        try
-        {
-            this.config.save(configFile);
-        }
-        catch (IOException e)
-        {
-            plugin.getLogger().warning("Failed to save config file: " + fileName + ".yml");
-            logDebugStacktrace("Config save failed for " + fileName + ".yml", e);
-        }
-    }
-
-    public String getString(String path)
-    {
-        return config.getString(path);
-    }
-
-    public String getString(String path, String defaultValue)
-    {
-        if (!hasKey(path))
-        {
-            return defaultValue;
-        }
-        return config.getString(path);
-    }
-
-    public int getInt(String path)
-    {
-        return config.getInt(path);
-    }
-
-    public int getInt(String path, int defaultValue)
-    {
-        if (hasKey(path))
-        {
-            return config.getInt(path);
-        }
-        return defaultValue;
-    }
-
-    public double getDouble(String path, double defaultValue)
-    {
-        if (hasKey(path))
-        {
-            return config.getDouble(path);
-        }
-        return defaultValue;
-    }
-
-    public double getDouble(String path)
-    {
-        return config.getDouble(path);
-    }
-
-    public boolean getBoolean(String path)
-    {
-        return config.getBoolean(path);
-    }
-
-    public boolean getBoolean(String path, boolean defaultValue)
-    {
-        if (hasKey(path))
-        {
-            return config.getBoolean(path);
-        }
-        return defaultValue;
-    }
-
-    public boolean hasKey(String path)
-    {
-        return config.get(path) != null;
-    }
-
-    private void broadcastToConsoleAndOps(String message)
-    {
-        Bukkit.getServer().getConsoleSender().sendMessage(message);
-        for (Player player : Bukkit.getOnlinePlayers())
-        {
-            if (player.isOp())
-            {
-                player.sendMessage(message);
-            }
-        }
-    }
-
-    private void logDebugStacktrace(String context, Throwable throwable)
-    {
-        if (Settings.debug)
-        {
-            plugin.getLogger().log(Level.WARNING, context, throwable);
-        }
-    }
+    public YamlConfiguration getConfig() { return config; }
+    public String getString(String path) { return config.getString(path); }
+    public String getString(String path, String fallback) { return config.getString(path, fallback); }
+    public boolean getBoolean(String path) { return config.getBoolean(path); }
+    public boolean getBoolean(String path, boolean fallback) { return config.getBoolean(path, fallback); }
 }

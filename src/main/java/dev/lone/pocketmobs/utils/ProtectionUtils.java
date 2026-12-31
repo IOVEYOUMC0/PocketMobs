@@ -2,6 +2,7 @@ package dev.lone.pocketmobs.utils;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
@@ -26,6 +27,33 @@ public class ProtectionUtils
         MobReleaseEvent releaseEvent = new MobReleaseEvent(player, location);
         Bukkit.getPluginManager().callEvent(releaseEvent);
         return !releaseEvent.isCancelled();
+    }
+
+    public static boolean canDispenseMob(@NotNull Block source, @NotNull Location location)
+    {
+        return new MobDispenseEvent(source, location).callEvent();
+    }
+
+    /** Player-less release from a dispenser or dropper. Fired before inventory changes. */
+    public static final class MobDispenseEvent extends Event implements Cancellable
+    {
+        private static final HandlerList HANDLERS = new HandlerList();
+        private final Block source;
+        private final Location location;
+        private boolean cancelled;
+
+        public MobDispenseEvent(Block source, Location location)
+        {
+            this.source = source;
+            this.location = location;
+        }
+
+        public Block getSource() { return source; }
+        public Location getLocation() { return location; }
+        @Override public boolean isCancelled() { return cancelled; }
+        @Override public void setCancelled(boolean cancel) { cancelled = cancel; }
+        @Override public @NotNull HandlerList getHandlers() { return HANDLERS; }
+        public static HandlerList getHandlerList() { return HANDLERS; }
     }
 
     public static class MobCatchEvent extends Event implements Cancellable

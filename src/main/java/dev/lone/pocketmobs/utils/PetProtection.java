@@ -1,108 +1,77 @@
 package dev.lone.pocketmobs.utils;
 
-import org.bukkit.Bukkit;
+import dev.lone.pocketmobs.Settings;
 import org.bukkit.entity.Entity;
-import org.bukkit.plugin.Plugin;
+import org.bukkit.entity.Mob;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Tameable;
 
 import java.lang.reflect.Method;
+import java.util.Optional;
 
-/**
- * Detects mobs that are spawned and managed by pet plugins (MyPet & co.).
- * <p>
- * Those mobs are not plain vanilla mobs: their data lives in the owning plugin,
- * so catching one into a ball would remove it from the plugin and break (or
- * duplicate) the pet. Detection is reflection based so PocketMobs needs no
- * compile-time dependency; classes are resolved lazily and only while the
- * target plugin is actually enabled.
- */
+/** MyPet-managed mobs must stay with their plugin, even if the thrower owns them. */
 public final class PetProtection
 {
-    // MyPet wraps every pet with a Bukkit entity implementing this interface
-    // (it extends org.bukkit.entity.Creature). Present in MyPet 3.x.
-    private static final String MYPET_INTERFACE = "de.Keyle.MyPet.api.entity.MyPetBukkitEntity";
+    private static final ProtectionHook<MyPet> MY_PET = new ProtectionHook<>("MyPet", MyPet::bind);
 
-    private static final String MYPET_API = "de.Keyle.MyPet.MyPetApi";
-    private static volatile Class<?> myPetInterface;
-    private static volatile Method getPetManager;
-    private static volatile Method getPetFromEntity;
-    private static volatile boolean myPetResolved;
+    private PetProtection() {}
 
-    private PetProtection() { }
-
-    /**
-     * @return true if the entity was spawned and is managed by a pet plugin.
-     */
-    public static boolean isPetPluginMob(Entity entity)
+    public static String rejection(Settings settings, Player player, Mob mob)
     {
-        if (entity == null)
-            return false;
-
-        if (Bukkit.getPluginManager().isPluginEnabled("MyPet"))
-            return isMyPet(entity);
-
-        return false;
+        if (settings.blockOtherPlayersPets && belongsToOther(player, mob))
+            return "cant-catch-tamed-pet";
+        if (settings.blockPetPluginPets && isPetPluginMob(mob))
+            return "cant-catch-plugin-pet";
+        return null;
     }
 
-    private static boolean isMyPet(Entity entity)
+    public static boolean belongsToOther(Player player, Mob mob)
     {
-        if (!myPetResolved)
-        {
-            synchronized (PetProtection.class)
-            {
-                if (!myPetResolved)
-                {
-                    try
-                    {
-                        // Resolve through MyPet's own classloader: the interface is
-                        // shipped inside the MyPet plugin, not inside PocketMobs.
-                        Plugin myPet = Bukkit.getPluginManager().getPlugin("MyPet");
-                        if (myPet != null)
-                        {
-                            ClassLoader classLoader = myPet.getClass().getClassLoader();
-                            try
-                            {
-                                myPetInterface = Class.forName(MYPET_INTERFACE, false, classLoader);
-                            }
-                            catch (ClassNotFoundException ignored)
-                            {
-                                // MyPet 4 removed the old Bukkit entity interface.
-                            }
+        if (mob instanceof Tameable tameable && tameable.isTamed()
+                && !player.getUniqueId().equals(tameable.getOwnerUniqueId())) return true;
+        return mob.isLeashed() && mob.getLeashHolder() instanceof Player holder
+                && !player.getUniqueId().equals(holder.getUniqueId());
+    }
 
-                            try
-                            {
-                                Class<?> api = Class.forName(MYPET_API, false, classLoader);
-                                getPetManager = api.getMethod("getPetManager");
-                                Class<?> managerType = getPetManager.getReturnType();
-                                getPetFromEntity = managerType.getMethod("getPetFromEntity", Entity.class);
-                            }
-                            catch (ReflectiveOperationException ignored)
-                            {
-                                // Older MyPet versions are covered by the interface check above.
-                            }
-                        }
-                    }
-                    catch (Throwable ignored)
-                    {
-                        myPetInterface = null;
-                    }
-                    myPetResolved = true;
-                }
+    public static boolean isPetPluginMob(Entity entity)
+    {
+        return entity != null && !MY_PET.allows(api -> api.canCatch(entity));
+    }
+
+    record MyPet(Class<?> marker, Method manager, Method petFromEntity)
+    {
+        static MyPet bind(ClassLoader loader) throws ReflectiveOperationException
+        {
+            Class<?> marker = null;
+            try
+            {
+                marker = loader.loadClass("de.Keyle.MyPet.api.entity.MyPetBukkitEntity");
+            }
+            catch (ClassNotFoundException ignored)
+            {
+                // MyPet 4 uses a manager lookup in place of the 3.x entity interface.
+            }
+            try
+            {
+                Method manager = loader.loadClass("de.Keyle.MyPet.MyPetApi").getMethod("getPetManager");
+                Method lookup = manager.getReturnType().getMethod("getPetFromEntity", Entity.class);
+                return new MyPet(marker, manager, lookup);
+            }
+            catch (ReflectiveOperationException ex)
+            {
+                if (marker == null) throw ex;
+                return new MyPet(marker, null, null);
             }
         }
-        try
-        {
-            if (getPetManager != null && getPetFromEntity != null)
-            {
-                Object manager = getPetManager.invoke(null);
-                if (manager != null && getPetFromEntity.invoke(manager, entity) != null)
-                    return true;
-            }
-        }
-        catch (Throwable ignored)
-        {
-            // MyPet may still be initializing or may expose an incompatible API.
-        }
 
-        return myPetInterface != null && myPetInterface.isInstance(entity);
+        boolean canCatch(Entity entity) throws ReflectiveOperationException
+        {
+            if (marker != null && marker.isInstance(entity)) return false;
+            if (manager == null) return true;
+            Object pets = manager.invoke(null);
+            if (pets == null) throw new IllegalStateException("MyPet manager unavailable");
+            Object pet = petFromEntity.invoke(pets, entity);
+            return pet == null || pet instanceof Optional<?> value && value.isEmpty();
+        }
     }
 }

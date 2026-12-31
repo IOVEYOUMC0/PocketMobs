@@ -1,7 +1,7 @@
-﻿name: PocketMobs
-version: ${project.version}
+name: PocketMobs
+version: '${project.version}'
 main: dev.lone.pocketmobs.Main
-api-version: 1.21
+api-version: '1.21.5'
 folia-supported: true
 description: A plugin that allows players to catch and store mobs in special balls
 authors: [LoneDev,HuiDu_OwO]
@@ -17,7 +17,7 @@ commands:
     usage: /<command> [get|give|reload|recipes|debug] [args]
     aliases: [pocketmobs, pmob, pmobs]
 permissions:
-  # Admin subcommands 鈥?op-only by default.
+  # Admin subcommands — op-only by default.
   pocketmob.admin.get:
     description: Allows using /pocketmob get
     default: op
@@ -30,11 +30,15 @@ permissions:
   pocketmob.admin.debug:
     description: Allows using /pocketmob debug
     default: op
-  # User features 鈥?granted to everyone by default.
+  # User features — granted to everyone by default.
+  pocketmob.user.catch:
+    description: Allows catching mobs with empty balls
+    default: true
+  pocketmob.user.release:
+    description: Allows releasing mobs from filled balls
+    default: true
   pocketmob.user.recipes:
     description: Allows viewing and buying ball recipes via /pocketmob recipes
     default: true
   # Per-ball nodes pocketmob.user.craft.<ball> and pocketmob.user.buy.<ball> are
   # registered at runtime (default true) because ball names come from balls.yml.
-
-

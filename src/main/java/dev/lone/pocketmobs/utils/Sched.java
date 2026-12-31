@@ -1,7 +1,6 @@
 package dev.lone.pocketmobs.utils;
 
 import dev.lone.pocketmobs.Main;
-import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
@@ -28,16 +27,6 @@ public final class Sched
     }
 
     /**
-     * Run a repeating task on the global region.
-     *
-     * @return the scheduled task handle, so callers can cancel it on disable.
-     */
-    public static ScheduledTask runGlobalTimer(Runnable task, long delayTicks, long periodTicks)
-    {
-        return Bukkit.getGlobalRegionScheduler().runAtFixedRate(Main.inst, t -> task.run(), delayTicks, periodTicks);
-    }
-
-    /**
      * Run a task on the thread that owns {@code entity}.
      *
      * @param run     executed if the entity is still alive on its owning thread
@@ -45,7 +34,7 @@ public final class Sched
      */
     public static void runAtEntity(Entity entity, Runnable run, Runnable retired)
     {
-        entity.getScheduler().execute(Main.inst, run, retired, 0L);
+        if (!entity.getScheduler().execute(Main.inst, run, retired, 1L) && retired != null) retired.run();
     }
 
     /** Run a task on the thread that owns the region containing {@code location}. */

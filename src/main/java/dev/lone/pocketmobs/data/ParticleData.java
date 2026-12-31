@@ -5,101 +5,45 @@ import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.World;
 
-public class ParticleData
+import java.util.Locale;
+
+public final class ParticleData
 {
-    Particle particle;
-    int amount;
-    Color color;
-    float size;
-    float offsetX;
-    float offsetY;
-    float offsetZ;
+    private final Particle particle;
+    private final int amount;
+    private final Object data;
 
-    public ParticleData(String particleType, int amount) throws IllegalArgumentException
+    public ParticleData(String name, int amount)
     {
-        this.particle = Particle.valueOf(particleType.toUpperCase());
-        this.amount = amount;
-        this.color = null;
-        this.size = 1.0f;
-        this.offsetX = 0;
-        this.offsetY = 0;
-        this.offsetZ = 0;
+        this(name, amount, null);
     }
 
-    public ParticleData(String particleType, int amount, String hexColor) throws IllegalArgumentException
+    public ParticleData(String name, int amount, String hex)
     {
-        this.particle = Particle.valueOf(particleType.toUpperCase());
-        this.amount = amount;
-        this.color = parseColor(hexColor);
-        this.size = 1.0f;
-        this.offsetX = 0;
-        this.offsetY = 0;
-        this.offsetZ = 0;
+        particle = Particle.valueOf(name.trim().toUpperCase(Locale.ROOT));
+        this.amount = Math.clamp(amount, 0, 1000);
+        Color color = parseColor(hex);
+        Class<?> type = particle.getDataType();
+        if (type == Void.class) data = null;
+        else if (type == Color.class && color != null) data = color;
+        else if (type == Particle.DustOptions.class && color != null) data = new Particle.DustOptions(color, 1f);
+        else if (type == Particle.DustTransition.class && color != null) data = new Particle.DustTransition(color, color, 1f);
+        else throw new IllegalArgumentException(particle + " requires " + type.getSimpleName());
     }
 
-    private Color parseColor(String hexColor)
+    static Color parseColor(String value)
     {
-        if (hexColor == null || hexColor.isEmpty())
-        {
-            return null;
-        }
-        
-        try
-        {
-            String hex = hexColor.replace("#", "").replace("0x", "");
-            if (hex.length() == 6)
-            {
-                int red = Integer.parseInt(hex.substring(0, 2), 16);
-                int green = Integer.parseInt(hex.substring(2, 4), 16);
-                int blue = Integer.parseInt(hex.substring(4, 6), 16);
-                // 验证颜色值范围
-                red = Math.max(0, Math.min(255, red));
-                green = Math.max(0, Math.min(255, green));
-                blue = Math.max(0, Math.min(255, blue));
-                return Color.fromRGB(red, green, blue);
-            }
-            else if (hex.length() == 8)
-            {
-                int alpha = Integer.parseInt(hex.substring(0, 2), 16);
-                int red = Integer.parseInt(hex.substring(2, 4), 16);
-                int green = Integer.parseInt(hex.substring(4, 6), 16);
-                int blue = Integer.parseInt(hex.substring(6, 8), 16);
-                // 验证颜色值范围
-                alpha = Math.max(0, Math.min(255, alpha));
-                red = Math.max(0, Math.min(255, red));
-                green = Math.max(0, Math.min(255, green));
-                blue = Math.max(0, Math.min(255, blue));
-                return Color.fromARGB(alpha, red, green, blue);
-            }
-        }
-        catch (NumberFormatException e)
-        {
-            return null;
-        }
-        return null;
+        if (value == null || value.isBlank()) return null;
+        String hex = value.trim().replaceFirst("^(#|0[xX])", "");
+        if (hex.matches("[0-9a-fA-F]{6}")) return Color.fromRGB(Integer.parseInt(hex, 16));
+        if (hex.matches("[0-9a-fA-F]{8}")) return Color.fromARGB(Integer.parseUnsignedInt(hex, 16));
+        throw new IllegalArgumentException("Expected RGB or ARGB color: " + value);
     }
 
     public void spawn(Location location)
     {
         World world = location.getWorld();
-        if (world == null) return;
-        
-        if (hasColor())
-        {
-            Particle.DustOptions dustOptions = new Particle.DustOptions(color, size);
-
-            world.spawnParticle(Particle.DUST, location, amount, offsetX, offsetY, offsetZ, dustOptions);
-        }
-        else if (particle.getDataType() == Void.class)
-        {
-            world.spawnParticle(particle, location, amount, offsetX, offsetY, offsetZ, 0);
-        }
-        // A data-requiring particle (DUST, BLOCK, ITEM, ...) configured without a color
-        // has no data object to pass and would throw on 1.21.4 — skip it instead of crashing.
-    }
-
-    public boolean hasColor()
-    {
-        return color != null;
+        if (world == null || amount == 0) return;
+        world.spawnParticle(particle, location, amount, 0, 0, 0, 0, data);
     }
 }

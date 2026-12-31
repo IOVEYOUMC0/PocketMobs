@@ -1,128 +1,98 @@
 package dev.lone.pocketmobs;
 
-import org.bukkit.Bukkit;
+import net.kyori.adventure.nbt.CompoundBinaryTag;
 import org.bukkit.Location;
-import org.bukkit.attribute.Attribute;
-import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.NamespacedKey;
 import org.bukkit.entity.AbstractHorse;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
-import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Villager;
-import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-public class CaughtMob
+/** One Paper entity payload plus small, display-only fields. Never load an entity to render lore. */
+public final class CaughtMob
 {
-    // Structured PDC sub-container keys. The captured entity is stored ONCE, as the
-    // full SNBT (K_NBT) produced by entity.getAsString(); release restores it natively
-    // via EntitySnapshot.createEntity. The villager/horse/variant strings are kept
-    // purely to render ball lore (CaughtMobDisplaySupport) without deserializing.
     private static final NamespacedKey K_TYPE = Constants.key("mob_type");
-    private static final NamespacedKey K_NBT = Constants.key("mob_nbt");
+    private static final NamespacedKey K_BYTES = Constants.key("mob_bytes");
+    private static final NamespacedKey K_VERSION = Constants.key("mob_version");
+    private static final NamespacedKey K_NBT = Constants.key("mob_nbt"); // 2.0 SNBT
+    private static final NamespacedKey K_HEALTH = Constants.key("mob_health");
     private static final NamespacedKey K_VILLAGER = Constants.key("mob_villager");
     private static final NamespacedKey K_HORSE = Constants.key("mob_horse");
     private static final NamespacedKey K_VARIANT = Constants.key("mob_variant");
 
-    public EntityType type;
-    public String nbtTagCompound;
-    // Lore-only summaries (profession/type/level, horse color/style/..., variant).
-    public String villagerData;
-    public String horseData;
-    public String variantData;
-    private boolean degradedPlaceholder;
-
-    private static void logSafe(String message)
-    {
-        if (Main.inst != null)
-        {
-            Main.inst.getLogger().warning(message);
-        }
-        else
-        {
-            Bukkit.getLogger().warning("[PocketMobs] " + message);
-        }
-    }
-
-    static void debugLog(String message)
-    {
-        if (!Settings.debug)
-        {
-            return;
-        }
-
-        if (Main.inst != null)
-        {
-            Main.inst.getLogger().info(message);
-        }
-        else
-        {
-            Bukkit.getLogger().info("[PocketMobs] " + message);
-        }
-    }
+    public final EntityType type;
+    final byte[] data;
+    final CompoundBinaryTag decoded;
+    final String legacySnbt;
+    private final int dataVersion;
+    private final double health;
+    String villagerData;
+    String horseData;
+    String variantData;
 
     public CaughtMob(Entity entity)
     {
-        type = entity.getType();
+        if (!(entity instanceof Mob mob) || !isSupported(mob.getType()) || !mob.isValid()
+                || mob.isDead() || !mob.isPersistent())
+            throw new IllegalArgumentException("Cannot store this entity");
 
-        // Single full-fidelity snapshot. entity.getAsString() captures everything
-        // (base fields, subtype data, attributes, effects, PDC, custom name); it is
-        // restored in one call by EntitySnapshot.createEntity on release.
-        nbtTagCompound = entity.getAsString();
+        type = mob.getType();
+        health = mob.getHealth();
+        dataVersion = CaughtMobSpawnSupport.dataVersion();
+        data = CaughtMobSpawnSupport.serialize(mob);
+        decoded = MobDataCodec.decode(data, type.getKey().toString(), dataVersion);
+        legacySnbt = null;
 
-        // These lore summaries are the ONLY hand-extracted data left — the whole
-        // manual restore layer is gone, replaced by the native snapshot restore.
-        if (entity instanceof Villager)
+        try
         {
-            CaughtMobVillagerSupport.saveVillagerData(this, (Villager) entity);
+            if (mob instanceof Villager villager) CaughtMobVillagerSupport.saveVillagerData(this, villager);
+            if (mob instanceof AbstractHorse horse) CaughtMobHorseSupport.saveHorseData(this, horse);
+            CaughtMobVariantSupport.saveVariantData(this, mob);
         }
-        if (entity instanceof AbstractHorse)
+        catch (RuntimeException ex)
         {
-            CaughtMobHorseSupport.saveHorseData(this, (AbstractHorse) entity);
+            Main.inst.getLogger().warning("Could not read optional lore for " + type + ": " + ex.getClass().getSimpleName());
         }
-        CaughtMobVariantSupport.saveVariantData(this, entity);
+        if (Settings.get().debug) Main.inst.getLogger().info("Serialized " + type + " (" + data.length + " bytes)");
     }
 
-    private CaughtMob(EntityType type, String nbtTagCompound, String villagerData, String horseData, String variantData)
-    {
-        this(type, nbtTagCompound, villagerData, horseData, variantData, false);
-    }
-
-    private CaughtMob(EntityType type, String nbtTagCompound, String villagerData, String horseData, String variantData, boolean degradedPlaceholder)
+    private CaughtMob(EntityType type, byte[] data, String legacySnbt, int version, double health, PersistentDataContainer sub)
     {
         this.type = type;
-        this.nbtTagCompound = nbtTagCompound;
-        this.villagerData = villagerData;
-        this.horseData = horseData;
-        this.variantData = variantData;
-        this.degradedPlaceholder = degradedPlaceholder;
+        this.data = data;
+        this.legacySnbt = legacySnbt;
+        this.dataVersion = version;
+        decoded = data == null ? null : MobDataCodec.decode(data, type.getKey().toString(), version);
+        this.health = health;
+        villagerData = sub.get(K_VILLAGER, PersistentDataType.STRING);
+        horseData = sub.get(K_HORSE, PersistentDataType.STRING);
+        variantData = sub.get(K_VARIANT, PersistentDataType.STRING);
     }
 
-    public boolean isDegradedPlaceholder()
+    static boolean isBoss(EntityType type)
     {
-        return degradedPlaceholder;
+        return switch (type)
+        {
+            case ENDER_DRAGON, WITHER, ELDER_GUARDIAN, RAVAGER, WARDEN -> true;
+            default -> false;
+        };
     }
 
-    private static CaughtMob createPlaceholderPig(String reason)
+    static boolean isSupported(EntityType type)
     {
-        logSafe("Falling back to placeholder pig: " + reason);
-        return new CaughtMob(EntityType.PIG, null, null, null, null, true);
-    }
-
-    public static Entity spawnPlaceholderPig(Location location, String reason)
-    {
-        return createPlaceholderPig(reason).spawnEntity(location);
+        Class<? extends Entity> clazz = type.getEntityClass();
+        return clazz != null && Mob.class.isAssignableFrom(clazz) && !isBoss(type);
     }
 
     public double getLife()
     {
-        if (nbtTagCompound == null || nbtTagCompound.isEmpty())
-            return 20.0;
-        double health = parseNBTDouble(nbtTagCompound, "Health");
-        return health > 0 ? health : 20.0;
+        return health;
     }
 
     public String getDisplayName()
@@ -140,28 +110,35 @@ public class CaughtMob
         return type;
     }
 
-    /**
-     * Approximate stored payload size, used to reject mobs whose data would bloat
-     * the item (and lag/kick clients).
-     */
     public int approxDataSize()
     {
-        return len(nbtTagCompound) + len(villagerData) + len(horseData) + len(variantData);
+        return (data != null ? data.length : size(legacySnbt))
+                + size(villagerData) + size(horseData) + size(variantData);
     }
 
-    private static int len(String s)
+    private static int size(String text)
     {
-        return s == null ? 0 : s.length();
+        return text == null ? 0 : text.getBytes(StandardCharsets.UTF_8).length;
     }
 
-    /**
-     * Writes this captured mob into a PDC sub-container. Only non-empty fields are
-     * stored; PDC values are binary-safe so the raw SNBT goes in verbatim.
-     */
+    public boolean validPayload()
+    {
+        return data == null || decoded != null;
+    }
+
     public void writeTo(PersistentDataContainer sub)
     {
         sub.set(K_TYPE, PersistentDataType.STRING, type.name());
-        putString(sub, K_NBT, nbtTagCompound);
+        if (data != null)
+        {
+            sub.set(K_BYTES, PersistentDataType.BYTE_ARRAY, data);
+            sub.set(K_VERSION, PersistentDataType.INTEGER, dataVersion);
+            sub.set(K_HEALTH, PersistentDataType.DOUBLE, health);
+        }
+        else
+        {
+            sub.set(K_NBT, PersistentDataType.STRING, legacySnbt);
+        }
         putString(sub, K_VILLAGER, villagerData);
         putString(sub, K_HORSE, horseData);
         putString(sub, K_VARIANT, variantData);
@@ -170,162 +147,38 @@ public class CaughtMob
     private static void putString(PersistentDataContainer sub, NamespacedKey key, String value)
     {
         if (value != null && !value.isEmpty())
-        {
             sub.set(key, PersistentDataType.STRING, value);
-        }
     }
 
-    /**
-     * Reconstructs a captured mob from a PDC sub-container written by
-     * {@link #writeTo}. Returns null if the container is missing or has no valid
-     * entity type, so the caller can fall back to a placeholder.
-     */
+    /** Reject ambiguous or unreadable data. The caller retains the original filled item. */
     public static CaughtMob readFrom(PersistentDataContainer sub)
     {
-        if (sub == null)
-        {
-            return null;
-        }
-
-        String typeName = sub.get(K_TYPE, PersistentDataType.STRING);
-        if (typeName == null)
-        {
-            return null;
-        }
-
-        EntityType entityType;
+        if (sub == null) return null;
         try
         {
-            entityType = EntityType.valueOf(typeName);
+            String name = sub.get(K_TYPE, PersistentDataType.STRING);
+            if (name == null || sub.has(K_BYTES) == sub.has(K_NBT)) return null;
+            EntityType type = EntityType.valueOf(name);
+            if (!isSupported(type)) return null;
+
+            int version = sub.getOrDefault(K_VERSION, PersistentDataType.INTEGER, 0);
+            if (version > CaughtMobSpawnSupport.dataVersion() || (sub.has(K_BYTES) && version <= 0)) return null;
+            byte[] data = sub.get(K_BYTES, PersistentDataType.BYTE_ARRAY);
+            String legacy = sub.get(K_NBT, PersistentDataType.STRING);
+            if (data == null ? legacy == null || legacy.isBlank() : data.length == 0) return null;
+            double health = sub.getOrDefault(K_HEALTH, PersistentDataType.DOUBLE, 0.0);
+            CaughtMob mob = new CaughtMob(type, data, legacy, version, health, sub);
+            int limit = data == null ? Constants.MAX_LEGACY_DATA_SIZE : Constants.MAX_DATA_SIZE;
+            return mob.approxDataSize() <= limit && mob.validPayload() ? mob : null;
         }
-        catch (IllegalArgumentException e)
+        catch (IllegalArgumentException | ClassCastException ex)
         {
-            logSafe("Invalid stored entity type in ball data: " + typeName);
             return null;
         }
-
-        return new CaughtMob(
-                entityType,
-                sub.get(K_NBT, PersistentDataType.STRING),
-                sub.get(K_VILLAGER, PersistentDataType.STRING),
-                sub.get(K_HORSE, PersistentDataType.STRING),
-                sub.get(K_VARIANT, PersistentDataType.STRING));
     }
 
     public Entity spawnEntity(Location location)
     {
-        if (location == null || location.getWorld() == null)
-        {
-            Main.inst.getLogger().warning("Cannot spawn stored mob because the target location or world is null.");
-            return null;
-        }
-
-        Entity entity = null;
-
-        if (nbtTagCompound != null && !nbtTagCompound.isEmpty())
-        {
-            entity = CaughtMobSpawnSupport.spawnFromSnapshot(this, location);
-        }
-
-        // Last resort: a bare entity of the right type (used only if the native
-        // snapshot restore failed, e.g. corrupt SNBT). It has no restored state.
-        if (entity == null)
-        {
-            entity = CaughtMobSpawnSupport.spawnEntityBasic(this, location);
-        }
-
-        if (entity != null)
-        {
-            // createEntity already restored the entity's full state. The only post-step
-            // is the release-health policy (restore-full-health-on-free-mob / clamping).
-            if (entity instanceof LivingEntity livingEntity)
-            {
-                Double desiredHealth = readStoredHealth();
-                if (desiredHealth != null)
-                {
-                    restoreStoredHealth(livingEntity, desiredHealth);
-                }
-            }
-
-            if (Settings.debug) Main.inst.getLogger().info("Spawned stored mob: " + entity.getType() + " UUID: " + entity.getUniqueId());
-        }
-        else
-        {
-            Main.inst.getLogger().warning("Failed to spawn stored mob.");
-        }
-
-        // If every spawn path failed (e.g. a region plugin refused this specific mob
-        // type), return null so the caller keeps the ball loaded — rather than replacing
-        // the captured mob with a placeholder pig and emptying the ball. Corrupt stored
-        // data is handled upstream (readFrom == null -> placeholder pig in Ball.freeMob).
-        return entity;
-    }
-
-    private Double readStoredHealth()
-    {
-        if (nbtTagCompound == null || nbtTagCompound.isEmpty())
-        {
-            return null;
-        }
-
-        double storedHealth = parseNBTDouble(nbtTagCompound, "Health");
-        if (storedHealth <= 0)
-        {
-            return null;
-        }
-        return storedHealth;
-    }
-
-    private void restoreStoredHealth(LivingEntity livingEntity, double desiredHealth)
-    {
-        try
-        {
-            AttributeInstance maxHealthAttr = livingEntity.getAttribute(Attribute.MAX_HEALTH);
-            double maxHealth = maxHealthAttr != null ? maxHealthAttr.getValue() : 20.0D;
-            double clampedHealth = Settings.restoreFullHealthOnRelease ? maxHealth : Math.min(desiredHealth, maxHealth);
-            if (clampedHealth <= 0)
-            {
-                clampedHealth = Math.min(1.0D, maxHealth);
-            }
-            livingEntity.setHealth(clampedHealth);
-        }
-        catch (Exception e)
-        {
-            Main.inst.getLogger().warning("Failed to restore stored health: " + e.getMessage());
-        }
-    }
-
-    /**
-     * Scans an SNBT string for the first "&lt;key&gt;:" numeric value. Small standalone
-     * helper for getLife()/readStoredHealth().
-     */
-    private static double parseNBTDouble(String nbtString, String... keys)
-    {
-        try
-        {
-            for (String key : keys)
-            {
-                int index = nbtString.indexOf(key + ":");
-                if (index != -1)
-                {
-                    int start = index + key.length() + 1;
-                    int end = nbtString.indexOf(",", start);
-                    if (end == -1)
-                    {
-                        end = nbtString.indexOf("}", start);
-                    }
-                    if (end != -1)
-                    {
-                        String value = nbtString.substring(start, end).trim();
-                        value = value.replace("f", "").replace("F", "").replace("d", "").replace("D", "");
-                        return Double.parseDouble(value);
-                    }
-                }
-            }
-        }
-        catch (Exception ignored)
-        {
-        }
-        return -1;
+        return CaughtMobSpawnSupport.spawn(this, location);
     }
 }

@@ -117,6 +117,10 @@ apache-maven/
 # Ad-hoc analysis output
 analysis_report.md
 
+# Local integration-test output and packaged distributions
+__pycache__/
+/release/
+
 # Common working directory
 run/
 /obfuscation/node_modules/
