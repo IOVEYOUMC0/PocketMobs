@@ -1,5 +1,6 @@
 package dev.lone.pocketmobs;
 
+import dev.lone.pocketmobs.storage.MobStore;
 import net.kyori.adventure.nbt.CompoundBinaryTag;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -30,6 +31,7 @@ public final class CaughtMob
     final byte[] data;
     final CompoundBinaryTag decoded;
     final String legacySnbt;
+    final MobStore.Snapshot record;
     private final int dataVersion;
     private final double health;
     String villagerData;
@@ -48,6 +50,7 @@ public final class CaughtMob
         data = CaughtMobSpawnSupport.serialize(mob);
         decoded = MobDataCodec.decode(data, type.getKey().toString(), dataVersion);
         legacySnbt = null;
+        record = null;
 
         try
         {
@@ -62,8 +65,10 @@ public final class CaughtMob
         if (Settings.get().debug) Main.inst.getLogger().info("Serialized " + type + " (" + data.length + " bytes)");
     }
 
-    private CaughtMob(EntityType type, byte[] data, String legacySnbt, int version, double health, PersistentDataContainer sub)
+    private CaughtMob(EntityType type, byte[] data, String legacySnbt, int version, double health,
+                      PersistentDataContainer sub, MobStore.Snapshot record)
     {
+        this.record = record;
         this.type = type;
         this.data = data;
         this.legacySnbt = legacySnbt;
@@ -128,6 +133,7 @@ public final class CaughtMob
 
     public void writeTo(PersistentDataContainer sub)
     {
+        if (record != null) throw new IllegalStateException("Cannot embed a server-backed mob in an item");
         sub.set(K_TYPE, PersistentDataType.STRING, type.name());
         if (data != null)
         {
@@ -153,6 +159,11 @@ public final class CaughtMob
     /** Reject ambiguous or unreadable data. The caller retains the original filled item. */
     public static CaughtMob readFrom(PersistentDataContainer sub)
     {
+        return readFrom(sub, null);
+    }
+
+    public static CaughtMob readFrom(PersistentDataContainer sub, MobStore.Snapshot record)
+    {
         if (sub == null) return null;
         try
         {
@@ -167,7 +178,7 @@ public final class CaughtMob
             String legacy = sub.get(K_NBT, PersistentDataType.STRING);
             if (data == null ? legacy == null || legacy.isBlank() : data.length == 0) return null;
             double health = sub.getOrDefault(K_HEALTH, PersistentDataType.DOUBLE, 0.0);
-            CaughtMob mob = new CaughtMob(type, data, legacy, version, health, sub);
+            CaughtMob mob = new CaughtMob(type, data, legacy, version, health, sub, record);
             int limit = data == null ? Constants.MAX_LEGACY_DATA_SIZE : Constants.MAX_DATA_SIZE;
             return mob.approxDataSize() <= limit && mob.validPayload() ? mob : null;
         }

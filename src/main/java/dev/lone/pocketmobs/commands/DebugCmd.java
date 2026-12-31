@@ -28,8 +28,12 @@ public class DebugCmd
             // Avoid writing mob contents, player names or large binary arrays to the log.
             String summary = heldItem.getType() + " x" + heldItem.getAmount();
             if (Ball.is(heldItem))
-                summary += " ball=" + Ball.getName(heldItem) + " uses=" + Ball.getUsages(heldItem)
+            {
+                Ball.Contents contents = Ball.resolve(heldItem);
+                summary += " storage=" + (Ball.isReference(heldItem) ? "server" : "item")
+                        + (contents == null ? " unavailable" : " ball=" + contents.name() + " uses=" + contents.usages())
                         + " filled=" + Ball.hasMob(heldItem) + " bytes=" + heldItem.serializeAsBytes().length;
+            }
             Bukkit.getConsoleSender().sendMessage("[PocketMobs] " + summary);
             player.sendMessage(Settings.get().lang.component("debug-printed"));
         }

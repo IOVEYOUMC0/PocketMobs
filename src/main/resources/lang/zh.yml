@@ -1,5 +1,7 @@
 debug-hold-item: "<yellow>请先手持要检查的物品。"
 debug-printed: "<green>已将物品摘要输出到控制台。"
+server-ball-lore: "<aqua>已捕捉生物 <gray>· 右键投掷释放"
+server-ball-unavailable: "<red>找不到可用的生物记录，已保留原球。请联系管理员检查。"
 reload-busy: "<yellow>PocketMobs 正在重载。"
 reload-start: "<yellow>开始重载 PocketMobs…"
 reload-failed: "<red>重载失败。请检查控制台中的错误信息。"

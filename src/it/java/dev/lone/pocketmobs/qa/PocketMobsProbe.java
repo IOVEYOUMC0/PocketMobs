@@ -38,6 +38,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Queue;
 import java.util.Set;
@@ -49,6 +50,7 @@ public final class PocketMobsProbe extends JavaPlugin implements Listener
 {
     private static final NamespacedKey MARK = new NamespacedKey("pmprobe", "test");
     private static final NamespacedKey MOB = Constants.key("pbmobdata");
+    private static final NamespacedKey MOB_ID = Constants.key("pbmobid");
     private static final UUID OWNER = new UUID(42, 43);
     private boolean vetoSpawn;
     private boolean vetoDispense;
@@ -194,6 +196,7 @@ public final class PocketMobsProbe extends JavaPlugin implements Listener
             yaml.set("logic.craft.enabled", true);
             yaml.set("logic.ball-behaviour.restore-full-health.on-free-mob", false);
             yaml.set("lang", "en");
+            yaml.set("storage.mode", Boolean.getBoolean("pocketmobs.player") ? "server" : "item");
             if (Boolean.getBoolean("pocketmobs.player"))
             {
                 yaml.set("logic.buy.enabled", true);
@@ -658,6 +661,7 @@ public final class PocketMobsProbe extends JavaPlugin implements Listener
                 YamlConfiguration yaml = new YamlConfiguration();
                 yaml.load(file.toFile());
                 yaml.set("keep-entity-uuid", true);
+                yaml.set("storage.mode", "item");
                 yaml.set("logic.ball-behaviour.restore-full-health.on-free-mob", true);
                 yaml.save(file.toFile());
                 Main.inst.reloadSettings();
@@ -680,12 +684,224 @@ public final class PocketMobsProbe extends JavaPlugin implements Listener
                     check(legacy != null && legacy.getInventory().getArmor() != null, "legacy release in distant chunk");
                     legacy.remove();
                     getLogger().info("PM_REMOTE_OK");
-                    getLogger().info("PM_PROBE_PASS checks=" + checks);
+                    storageChecks(remote);
                 }
                 catch (Throwable error) { fail(error); }
             })).exceptionally(error -> { fail(error); return null; });
         }
         catch (Throwable error) { fail(error); }
+    }
+
+    private void switchStorage(Location at, String mode, Step test)
+    {
+        Bukkit.getGlobalRegionScheduler().run(this, ignored -> {
+            try
+            {
+                Path config = Main.inst.getDataFolder().toPath().resolve("config.yml");
+                String initial = Files.readString(config);
+                try
+                {
+                    var yaml = new YamlConfiguration();
+                    yaml.loadFromString(initial);
+                    yaml.set("storage.mode", mode);
+                    yaml.set("logic.ball-behaviour.dropper-spawns-mob", true);
+                    yaml.set("logic.ball-behaviour.restore-full-health.on-free-mob", false);
+                    yaml.save(config.toFile());
+                    Main.inst.reloadSettings();
+                }
+                finally { Files.writeString(config, initial); }
+
+                at.getWorld().getChunkAtAsync(at.getBlockX() >> 4, at.getBlockZ() >> 4).thenRun(() ->
+                        Bukkit.getRegionScheduler().run(this, at, task -> {
+                            try { test.run(); }
+                            catch (Throwable error) { fail(error); }
+                        })).exceptionally(error -> { fail(error); return null; });
+            }
+            catch (Throwable error) { fail(error); }
+        });
+    }
+
+    private void storageChecks(Location at)
+    {
+        // Keep the remote chunk ticking across global reloads and region callbacks.
+        at.getWorld().addPluginChunkTicket(at.getBlockX() >> 4, at.getBlockZ() >> 4, this);
+        int baseline = checks;
+        byte[] payload = new byte[12 * 1024];
+        new java.util.Random(71).nextBytes(payload);
+        Pig pig = at.getWorld().spawn(at, Pig.class);
+        ItemStack inline;
+        try
+        {
+            pig.customName(Component.text("ServerOnlyPig"));
+            pig.setHealth(4.75);
+            pig.getPersistentDataContainer().set(MARK, PersistentDataType.BYTE_ARRAY, payload);
+            inline = Ball.catchMob(Settings.get().balls.byKey("farm_ball").getItemStack(), pig, true);
+            check(inline != null && inline.getPersistentDataContainer().has(MOB) && hasText(inline, "ServerOnlyPig"),
+                    "item mode embeds the named pig");
+        }
+        finally { pig.remove(); }
+        byte[] itemBytes = inline.serializeAsBytes();
+        switchStorage(at, "server", () -> {
+            ItemStack oldItem = ItemStack.deserializeBytes(itemBytes);
+            Pig previous = (Pig) Ball.freeMob(oldItem, at);
+            check(previous != null && Arrays.equals(payload, previous.getPersistentDataContainer()
+                    .get(MARK, PersistentDataType.BYTE_ARRAY)), "server mode releases existing item payload, loaded="
+                    + at.isChunkLoaded() + ", type=" + Ball.getStoredMobType(oldItem) + ", spawned=" + (previous != null));
+            ItemStack filled;
+            try
+            {
+                ItemStack empty = Settings.get().balls.byKey("farm_ball").getItemStack();
+                ItemStack damaged = empty.clone();
+                damaged.editPersistentDataContainer(data -> data.remove(Constants.key("pbmaxusages")));
+                check(Ball.catchMob(damaged, previous, true) == null && previous.isValid() && !Ball.hasMob(damaged),
+                        "unreadable ball metadata cannot strand a mob");
+                Path directory = Main.inst.getDataFolder().toPath().resolve("mobs");
+                // First server capture in this isolated world. Simulate an unwritable data directory.
+                Files.createFile(directory);
+                try
+                {
+                    check(Ball.catchMob(empty, previous, true) == null && previous.isValid() && !Ball.hasMob(empty)
+                            && Ball.getUsages(empty) == 4, "failed save keeps the target and original ball");
+                }
+                finally { Files.delete(directory); }
+                filled = Ball.catchMob(empty, previous, true);
+            }
+            finally { previous.remove(); }
+            check(filled != null && Ball.hasMob(filled), "server mode capture");
+            referenceDispenser(at, () -> verifyReference(at, filled, payload, itemBytes.length, baseline));
+        });
+    }
+
+    static String referenceId(ItemStack item, String hiddenName)
+    {
+        var pdc = item.getPersistentDataContainer();
+        if (!pdc.has(MOB_ID, PersistentDataType.STRING) || pdc.getKeys().stream().anyMatch(key ->
+                key.getNamespace().equals(MOB_ID.getNamespace()) && !key.equals(MOB_ID))) return null;
+        String id = pdc.get(MOB_ID, PersistentDataType.STRING);
+        String visible = item.getItemMeta().displayName() + " " + item.lore();
+        return UUID.fromString(id).toString().equals(id) && !visible.contains(id) && !visible.contains(hiddenName) ? id : null;
+    }
+
+    private void referenceDispenser(Location at, Step continuation)
+    {
+        World world = at.getWorld();
+        var block = at.clone().add(0, -1, 0).getBlock();
+        block.setType(Material.DISPENSER);
+        Dispenser dispenser = (Dispenser) block.getState();
+        Pig target = world.spawn(at, Pig.class);
+        target.customName(Component.text("DispenserPig"));
+        ItemStack filled;
+        try { filled = Ball.catchMob(Settings.get().balls.byKey("farm_ball").getItemStack(), target, true); }
+        finally { target.remove(); }
+        check(filled != null && referenceId(filled, "DispenserPig") != null, "dispenser uses a private reference");
+        dispenser.getInventory().setItem(0, filled.clone());
+        spawnAttempts = 0;
+        vetoSpawn = true;
+        dispenser.dispense();
+        later(at, () -> {
+            vetoSpawn = false;
+            check(spawnAttempts == 1 && dispenser.getInventory().containsAtLeast(filled, 1)
+                    && Ball.getStoredMobType(filled) == EntityType.PIG, "failed dispense restores the same UUID ball");
+            dispenser.dispense();
+            later(at, () -> {
+                var pigs = world.getNearbyEntitiesByType(Pig.class, at, 3);
+                var drops = world.getNearbyEntitiesByType(Item.class, at, 3);
+                try
+                {
+                    check(dispenser.getInventory().isEmpty() && pigs.size() == 1 && pigs.stream().allMatch(pig ->
+                            pig.customName() != null && pig.customName().toString().contains("DispenserPig")),
+                            "dispenser releases the referenced pig exactly once");
+                    check(drops.size() == 1 && drops.stream().allMatch(drop -> Ball.is(drop.getItemStack())
+                            && !Ball.hasMob(drop.getItemStack()) && Ball.getUsages(drop.getItemStack()) == 3),
+                            "dispenser returns the empty ball");
+                    check(Ball.getStoredMob(filled) == null, "dispenser consumes the reference");
+                }
+                finally
+                {
+                    pigs.forEach(Entity::remove);
+                    drops.forEach(Entity::remove);
+                    dispenser.getInventory().clear();
+                    block.setType(Material.AIR);
+                }
+                getLogger().info("PM_STORAGE_DISPENSER_OK");
+                continuation.run();
+            });
+        });
+    }
+
+    private void verifyReference(Location at, ItemStack filled, byte[] payload, int itemSize, int baseline)
+    {
+        byte[] bytes = filled.serializeAsBytes();
+        ItemStack reference = ItemStack.deserializeBytes(bytes);
+        var pdc = reference.getPersistentDataContainer();
+        String id = pdc.get(MOB_ID, PersistentDataType.STRING);
+        check(id != null && UUID.fromString(id).toString().equals(id), "canonical mob reference UUID");
+        check(pdc.getKeys().stream().noneMatch(key -> key.getNamespace().equals(MOB_ID.getNamespace())
+                && !key.equals(MOB_ID)), "only the reference UUID in PocketMobs item data");
+        String visible = reference.getItemMeta().displayName() + " " + reference.lore();
+        check(!visible.contains("ServerOnlyPig") && !visible.contains("4.75") && !visible.contains(id)
+                && !visible.contains("entity.minecraft.pig"), "reference appearance hides entity details");
+        check(itemSize > payload.length && bytes.length * 4 < itemSize, "reference item substantially smaller");
+        check(Ball.is(reference) && Ball.hasMob(reference) && "farm_ball".equals(Ball.getName(reference))
+                && Ball.getUsages(reference) == 3 && Ball.getMaxUsages(reference) == 4, "reference counters and ID");
+        var cached = Ball.getStoredMob(reference);
+        check(cached != null && cached.getType() == EntityType.PIG && Ball.getStoredMobType(reference) == EntityType.PIG,
+                "resolve referenced mob before release");
+        for (String missing : List.of("not-a-uuid", UUID.randomUUID().toString()))
+        {
+            ItemStack bad = reference.clone();
+            bad.editPersistentDataContainer(data -> data.set(MOB_ID, PersistentDataType.STRING, missing));
+            ItemStack before = bad.clone();
+            check(Ball.hasMob(bad) && Ball.getStoredMob(bad) == null && Ball.freeMob(bad, at) == null
+                    && bad.equals(before), "invalid or absent reference retained");
+        }
+
+        ItemStack original = reference.clone();
+        ItemStack confused = original.clone();
+        confused.editPersistentDataContainer(data -> data.set(MOB_ID, PersistentDataType.INTEGER, 1));
+        check(Ball.is(confused) && Ball.hasMob(confused) && Ball.getStoredMob(confused) == null,
+                "wrong reference tag type fails closed");
+        ItemStack mixed = original.clone();
+        mixed.editPersistentDataContainer(data -> data.set(MOB, PersistentDataType.TAG_CONTAINER,
+                data.getAdapterContext().newPersistentDataContainer()));
+        check(Ball.is(mixed) && Ball.hasMob(mixed) && Ball.getStoredMob(mixed) == null
+                && Ball.freeMob(mixed, at) == null, "ambiguous inline and reference item rejected");
+        check(Ball.updateLore(original.clone()).equals(original) && Ball.reduceUsages(original.clone(), 1).equals(original),
+                "lore updates and use changes cannot add private fields");
+        ItemStack empty = Ball.removeMob(reference.clone());
+        check(Ball.is(empty) && !Ball.hasMob(empty) && !empty.getPersistentDataContainer().has(MOB_ID)
+                && Ball.getUsages(empty) == 3 && "farm_ball".equals(Ball.getName(empty)),
+                "preparing an empty copy restores the original ball");
+        spawnAttempts = 0;
+        vetoSpawn = true;
+        try { check(Ball.freeMob(reference, at) == null && spawnAttempts == 1, "reference spawn cancelled once"); }
+        finally { vetoSpawn = false; }
+        check(reference.equals(original) && Ball.getStoredMob(reference) != null, "cancelled reference retained for retry");
+        switchStorage(at, "item", () -> {
+            check(Ball.getStoredMobType(reference) == EntityType.PIG && Ball.getUsages(reference) == 3,
+                    "item mode still resolves server references");
+            Pig restored = (Pig) Ball.freeMob(reference, at);
+            check(restored != null && restored.isValid(), "release reference after cancellation and reload");
+            try
+            {
+                check(restored.customName() != null && restored.customName().toString().contains("ServerOnlyPig")
+                        && restored.getHealth() == 4.75 && Arrays.equals(payload,
+                        restored.getPersistentDataContainer().get(MARK, PersistentDataType.BYTE_ARRAY)),
+                        "reference preserves hidden name, health and binary data");
+                ItemStack recaptured = Ball.catchMob(empty, restored, true);
+                check(recaptured != null && recaptured.getPersistentDataContainer().has(MOB)
+                        && !recaptured.getPersistentDataContainer().has(MOB_ID) && Ball.getUsages(recaptured) == 2,
+                        "item mode active again for new captures");
+            }
+            finally { restored.remove(); }
+            check(Ball.freeMob(original, at) == null && Ball.getStoredMob(original) == null,
+                    "copied reference cannot release again");
+            check(cached.spawnEntity(at) == null, "cached reference cannot release again");
+            at.getWorld().removePluginChunkTicket(at.getBlockX() >> 4, at.getBlockZ() >> 4, this);
+            getLogger().info("PM_STORAGE_OK payload=" + payload.length + " item=" + itemSize + " server=" + bytes.length
+                    + " checks=" + (checks - baseline));
+            getLogger().info("PM_PROBE_PASS checks=" + checks);
+        });
     }
 
     private void fire(Dropper source)
@@ -700,7 +916,12 @@ public final class PocketMobsProbe extends JavaPlugin implements Listener
 
     private void later(Step run)
     {
-        Bukkit.getRegionScheduler().runDelayed(this, pos, task -> {
+        later(pos, run);
+    }
+
+    private void later(Location at, Step run)
+    {
+        Bukkit.getRegionScheduler().runDelayed(this, at, task -> {
             try { run.run(); }
             catch (Throwable error) { fail(error); }
         }, 3);

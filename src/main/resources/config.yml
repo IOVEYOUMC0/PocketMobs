@@ -5,6 +5,10 @@ config-version: 5
 lang: zh
 # 是否启用调试日志；排查问题时可以临时开启。
 debug: false
+# item 把实体数据保存在物品中，server 只在满球上保存记录 UUID。
+# server 模式请同时备份 plugins/PocketMobs/mobs/。切换模式只影响后续捕捉。
+storage:
+  mode: item
 logic:
   # 是否启用精灵球购买功能。
   buy:

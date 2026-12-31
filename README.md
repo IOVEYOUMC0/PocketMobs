@@ -3,9 +3,9 @@
 [中文安装与升级指南](docs/guide-zh.md) · [兼容性与审查记录](docs/compatibility.md) · [Integration tests](src/it/README.md)
 
 PocketMobs lets players throw configurable balls to catch and release mobs on
-Paper and Folia. The ball stores the server's entity data, including villager trades,
-equipment, inventories, tame owners, variants, names, potion effects and persistent
-plugin data.
+Paper and Folia. Captures preserve villager trades, equipment, inventories,
+tame owners, variants, names, potion effects and persistent plugin data.
+You can store the mob in the item or keep its data on the server.
 
 ## Install 2.2.0
 
@@ -17,12 +17,17 @@ plugin data.
 3. Start the server, check the log for the number of loaded balls and run
    `/pocketmob recipes`. Try `/pocketmob get farm_ball 5` as an operator.
 
-| Server series | Runtime used in tests |
+| Target server series | Java runtime |
 | --- | --- |
 | Paper 1.21.5–1.21.11 | Java 21 |
 | Folia 1.21.5, 1.21.6, 1.21.8, 1.21.11 | Java 21 |
 | Paper 26.1.1, 26.1.2, 26.2, 26.3, 26.4, 26.4.1 | Java 25 |
 | Folia 26.1.2, 26.2, 26.3 | Java 25 |
+
+The UUID build completed all five server phases on Paper 1.21.5–1.21.9,
+26.4 and 26.4.1, and Folia 1.21.5, 1.21.8 and 26.3. Paper 1.21.10 and
+1.21.11 completed the entity phase. The other targets have API linkage
+checks only for this build.
 
 See the [exact build matrix](docs/compatibility.md) for tested versions and
 release channels. The plugin uses Paper APIs. Spigot, CraftBukkit, and Folia
@@ -70,7 +75,7 @@ The main command is `/pocketmob`. Aliases are `/pocketmobs`, `/pmob` and `/pmobs
   worlds. Legacy top-level `worlds: []` migrates with the whitelist disabled.
 - [balls.yml](src/main/resources/balls.yml) contains a disabled example with
   all the common options. Use the same ID for existing balls after upgrading.
-  Empty and filled descriptions use `lore` and `filled-lore`. Migration adds
+  Empty balls use `lore`. Balls with embedded mob data use `filled-lore`. Migration adds
   missing description templates to existing built-in IDs only.
   Blacklists take precedence over positive rules. The category names are
   `ALL_MOBS`, `ALL_ANIMALS`, `ALL_MONSTERS`, `ALL_FISH` and `ALL_WATER_MOBS`.
@@ -88,6 +93,54 @@ The main command is `/pocketmob`. Aliases are `/pocketmobs`, `/pmob` and `/pmobs
 - A normal shutdown writes undelivered throws to `pending-returns.yml`. Keep
   that file with the plugin's data until delivery. A forced process exit or a
   storage failure cannot be recovered reliably by this mechanism.
+
+## Keep captured mobs on the server
+
+By default, `storage.mode` is `item` and the filled ball carries the mob data.
+To store new captures on disk, edit the top-level `storage` section in
+`plugins/PocketMobs/config.yml` and run `/pocketmob reload`.
+
+```yaml
+storage:
+  mode: server
+```
+
+In `server` mode the ball references the mob by a random record UUID.
+The client sees a generic description from `server-ball-lore`. The mob's name,
+stats and entity data stay on the server. This UUID is independent of
+`keep-entity-uuid`, which controls the UUID of the released entity.
+Changing modes only affects new captures. Existing balls keep their format
+and still work in either mode if their records are available.
+
+- **One successful release per record.** Copies of a ball share one UUID.
+  A blocked or cancelled release keeps the ball and lets you try again.
+  Missing or damaged records prevent release. Keep the ball for investigation.
+- **Use writable local storage** that supports atomic renames. Each capture
+  must fit both the 128 KiB entity limit and the 256 KiB record payload limit.
+  If the record cannot be saved, the mob stays in the world.
+  Capture and release use synchronous file operations on the owning region.
+  Measure tick times on your storage before enabling this on a busy server.
+- **Back up together.** Stop the server and back up the worlds, player data
+  and all of `plugins/PocketMobs/`, including `mobs/` and any
+  `pending-returns.yml`. Restore the same snapshot together. Moving just the
+  item to another server leaves its record behind. Do not share the directory
+  between running server processes.
+- **Keep the records.** The plugin temporarily changes a `.mob` file to
+  `.claim` during release. A leftover `.claim` may mean the mob already
+  spawned. The plugin does not replay it on startup. Check the logs and world
+  before attempting recovery. Lost or destroyed balls can leave orphaned
+  `.mob` files. The plugin does not expire them, since a ball may still be
+  in a container or an offline player's inventory.
+
+### Integrating a custom release
+
+Use `Ball.is(item)` and `Ball.hasMob(item)` to identify a ball without disk
+access. When handling a release, resolve a single ball with `Ball.resolve(item)`.
+Keep the original item if resolution or `contents.mob()` returns `null`.
+Prepare `contents.emptyAfterRelease()` **before** spawning. It can be `null`
+when no uses remain. Only deliver that result if the spawn succeeds. A
+successful release consumes the server record, so a later call to
+`Ball.removeMob(item)` cannot reconstruct the empty ball.
 
 ## Protection hooks
 

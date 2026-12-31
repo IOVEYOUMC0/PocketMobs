@@ -1,6 +1,7 @@
 package dev.lone.pocketmobs;
 
 import dev.lone.pocketmobs.commands.MainCommand;
+import dev.lone.pocketmobs.storage.MobStore;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -16,6 +17,12 @@ public final class Main extends JavaPlugin
     private volatile Settings settings;
     private MainCommand mainCommand;
     private BallsEventsListener eventsListener;
+    private MobStore mobStore;
+
+    public MobStore mobStore()
+    {
+        return mobStore;
+    }
 
     public Settings settings()
     {
@@ -26,6 +33,7 @@ public final class Main extends JavaPlugin
     public void onEnable()
     {
         inst = this;
+        mobStore = new MobStore(getDataFolder().toPath().resolve("mobs"));
         try
         {
             reloadSettings();

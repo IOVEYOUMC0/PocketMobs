@@ -107,16 +107,24 @@ def configure(wd):
 
 def validate(log, version, phase, wd, extended=False):
     data = log.read_text(encoding="utf-8", errors="replace")
+    if "PM_PROBE_FAIL" in data:
+        detail = data.partition("PM_PROBE_FAIL")[2].splitlines()[:2]
+        raise RuntimeError(f"Probe failed {' '.join(detail)} in {log}")
+    failure = re.search(r"(?m)^.*?\b(?:ERROR|FATAL)\].*$", data)
+    if failure:
+        raise RuntimeError(f"{failure[0][:180]} in {log}")
     required = ["Done (", "Enabling PocketMobs v", "PM_CONFIG_OK", "PM_PROBE_PASS", "Stopping server", "Disabling PocketMobs v"]
     if phase == "entities":
-        required.extend(["PM_LEGACY_OK", "PM_REMOTE_OK", "PM_CATALOG_OK", "PM_METADATA removedMob retained=0 other=1"])
+        required.extend(["PM_LEGACY_OK", "PM_REMOTE_OK", "PM_CATALOG_OK", "PM_METADATA removedMob retained=0 other=1",
+                         "PM_STORAGE_DISPENSER_OK", "PM_STORAGE_OK"])
         if extended:
             required.append("PM_SIZES samples=")
         if version["id"] != "1.21.5":
             required.append("PM_MIGRATION_OK")
     elif phase == "players":
         uses, launches = (26, 23) if extended else (18, 15)
-        required.extend(["PM_PLAYER_READY", "PM_PET_OK", f"throws={launches}", "PM_ECONOMY depositPlayer balance=90.0"])
+        required.extend(["PM_PLAYER_READY", "PM_PET_OK", "PM_STORAGE_PLAYER_OK",
+                         f"throws={launches}", "PM_ECONOMY depositPlayer balance=90.0"])
         if extended:
             required.append("PM_GROUND_OK")
         if data.count("PM_USE_ITEM") != uses or data.count("PM_LAUNCH ") != launches:
@@ -125,12 +133,29 @@ def validate(log, version, phase, wd, extended=False):
         required.append("PM_RETURNS_" + phase.upper())
         if (wd / "plugins/PocketMobs/pending-returns.yml").exists() != (phase == "seed"):
             raise RuntimeError(f"Unexpected pending return state after {phase}")
-    if "PM_PROBE_FAIL" in data:
-        detail = data.partition("PM_PROBE_FAIL")[2].splitlines()[:2]
-        raise RuntimeError(f"Probe failed {' '.join(detail)} in {log}")
     missing = [token for token in required if token not in data]
     if missing:
         raise RuntimeError(f"Missing {missing} in {log}")
+    if phase == "entities":
+        sizes = re.findall(r"PM_STORAGE_OK payload=(\d+) item=(\d+) server=(\d+) checks=(\d+)", data)
+        if len(sizes) != 1:
+            raise RuntimeError(f"Expected one server-storage result in {log}")
+        payload, item, server, checks = map(int, sizes[0])
+        if not (payload == 12288 < item and 0 < 4 * server < item and checks >= 30):
+            raise RuntimeError(f"Invalid server-storage result {sizes[0]} in {log}")
+    if phase in ("seed", "recover", "verify"):
+        # Each phase is a fresh JVM. Compare the actual reference across all completed restarts.
+        references = set()
+        for part in ("seed", "recover", "verify"):
+            previous = (wd / (part + ".log")).read_text(encoding="utf-8", errors="replace")
+            ids = re.findall(r"PM_RETURNS_" + part.upper() + r" reference=([a-f0-9-]{36})\b", previous)
+            if len(ids) != 1:
+                raise RuntimeError(f"Expected one reference in {part}.log in {wd}")
+            references.add(ids[0])
+            if part == phase:
+                break
+        if len(references) != 1:
+            raise RuntimeError(f"Returned reference changed after restart in {wd}")
     if re.search(r"\b(ERROR|FATAL)\]|PM_PROBE_FAIL|kicked for floating|Could not pass event|Exception in thread", data):
         raise RuntimeError(f"Unexpected errors in {log}")
     if re.search(r"PocketProbe[^\r\n]*lost connection:", data.partition("PM_PROBE_PASS")[0]):
@@ -156,7 +181,7 @@ def launch(wd, server, version, phase, args):
         options.append("-Dpocketmobs.player=true")
         if phase != "players":
             options.append("-Dpocketmobs.restart=" + phase)
-        player = LocalPlayer(port, version["protocol_version"])
+        player = LocalPlayer(port, version["protocol_version"], args.check_wire and phase == "players")
 
     log = wd / (phase + ".log")
     print(f"{server.name}  {phase}  {log}", flush=True)
@@ -215,7 +240,13 @@ def launch(wd, server, version, phase, args):
         reader.join(timeout=15)
     if proc.returncode or reader.is_alive():
         raise RuntimeError(f"Unclean server shutdown, code {proc.returncode}. See {log}")
-    return validate(log, version, phase, wd, args.extended)
+    count = validate(log, version, phase, wd, args.extended)
+    if player and player.check_wire:
+        ids = re.findall(r'PM_STORAGE_PLAYER_OK reference=([a-f0-9-]{36})\b', log.read_text(encoding="utf-8", errors="replace"))
+        if len(ids) != 1 or ids[0] not in player.references:
+            raise RuntimeError("The player's received item did not include the expected record UUID")
+        print(f"PM_WIRE_OK {server.name} references={len(player.references)}", flush=True)
+    return count
 
 
 def main():
@@ -228,8 +259,14 @@ def main():
     parser.add_argument("--jdk25", default=os.getenv("JAVA25_HOME"))
     parser.add_argument("--timeout", type=int, default=360, help="Deadline per process in seconds")
     parser.add_argument("--mode", choices=["entities", "players", "restart", "both", "all"], default="both")
+    parser.add_argument("--upgrade-from", type=Path, help="In restart mode, create the pending ball on this older server")
+    parser.add_argument("--check-wire", action="store_true", help="Check the UUID tag in client packets in the players phase")
     parser.add_argument("--extended", action="store_true", help="Also measure payloads and test ground drops and timeouts")
     args = parser.parse_args()
+    if args.upgrade_from and args.mode != "restart":
+        parser.error("--upgrade-from requires --mode restart")
+    if args.check_wire and args.mode not in ("players", "both", "all"):
+        parser.error("--check-wire requires a players phase")
     if not re.search(r"(?im)^\s*eula\s*=\s*true\s*$", args.eula.read_text(encoding="utf-8")):
         parser.error("An accepted test-server eula.txt is required")
     phases = {"entities": ["entities"], "players": ["players"], "restart": ["seed", "recover", "verify"],
@@ -241,6 +278,7 @@ def main():
     samples = output / "fixtures"
     shutil.copytree(HERE / "fixtures", samples)
     results = {"plugin_sha256": build_probes(output, args), "mode": args.mode, "extended": args.extended,
+               "check_wire": args.check_wire,
                "fixtures": {f.name: digest(f) for f in sorted(samples.glob("*.bin"))}, "targets": []}
     for server in args.server:
         server = server.resolve(strict=True)
@@ -250,9 +288,29 @@ def main():
             wd, version = prepare(output, args, server)
             entry.update(version=version["id"], java=version["java_version"], folder=wd.name)
             for phase in phases[args.mode]:
-                count = launch(wd, server, version, phase, args)
+                if phase == "seed" and args.upgrade_from:
+                    source = args.upgrade_from.resolve(strict=True)
+                    old, old_version = prepare(output, args, source)
+                    entry["upgrade_from"] = dict(server=source.name, sha256=digest(source),
+                                                 version=old_version["id"], folder=old.name)
+                    count = launch(old, source, old_version, phase, args)
+                    # Use a fresh target world. Only the pending item and its mob record cross versions.
+                    before, after = (path / "plugins/PocketMobs" for path in (old, wd))
+                    after.mkdir(exist_ok=True)
+                    records = list((before / "mobs").rglob("*.mob"))
+                    if len(records) != 1:
+                        raise RuntimeError(f"Expected one mob record after seed in {old}")
+                    shutil.copytree(before / "mobs", after / "mobs")
+                    shutil.copyfile(before / "pending-returns.yml", after / "pending-returns.yml")
+                    shutil.copyfile(old / "seed.log", wd / "seed.log")
+                else:
+                    count = launch(wd, server, version, phase, args)
+                if phase == "verify" and args.upgrade_from:
+                    if any(p.is_file() for p in (wd / "plugins/PocketMobs/mobs").rglob("*")):
+                        raise RuntimeError(f"Upgraded reference was not consumed in {wd}")
                 entry["phases"][phase] = count
-                print(f"PASS {server.name} {phase} checks={count}", flush=True)
+                actual = source if phase == "seed" and args.upgrade_from else server
+                print(f"PASS {actual.name} {phase} checks={count}", flush=True)
         except Exception as error:
             entry["error"] = str(error)
             print(f"FAIL {server.name} {error}", file=sys.stderr, flush=True)

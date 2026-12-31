@@ -1,6 +1,7 @@
 """One local test player for the temporary, uncompressed offline server in run.py."""
 
 import io
+import re
 import socket
 import struct
 import threading
@@ -66,7 +67,7 @@ def string(text):
 
 
 class LocalPlayer(threading.Thread):
-    def __init__(self, port, protocol):
+    def __init__(self, port, protocol, check_wire=False):
         super().__init__(daemon=True)
         self.port = port
         self.protocol = protocol
@@ -75,6 +76,22 @@ class LocalPlayer(threading.Thread):
         self.stopping = False
         self.error = None
         self.lock = threading.Lock()
+        self.check_wire = check_wire
+        self.references = set()
+
+    def check_items(self, frame):
+        # Check the raw named NBT tags in the temporary server's uncompressed packets.
+        # Do not retain packet bodies. A full inventory packet may also contain empty balls.
+        if b"pocketmobs:pbmobdata" in frame or b"pocketmobs:mob_bytes" in frame:
+            raise AssertionError("Embedded entity data sent to the local player in server mode")
+        if b"pocketmobs:pbmobid" not in frame:
+            return
+        ids = re.findall(rb"PublicBukkitValues\x08\x00\x12pocketmobs:pbmobid\x00\x24([0-9a-f-]{36})\x00", frame)
+        if len(ids) != frame.count(b"pocketmobs:pbmobid"):
+            raise AssertionError("Expected the record UUID as the sole custom data entry")
+        if any(name in frame for name in (b"ProbePig", b"GroundPig", b"SavedDuringFlight")):
+            raise AssertionError("The captured name was sent with the reference")
+        self.references.update(str(uuid.UUID(value.decode("ascii"))) for value in ids)
 
     def send(self, packet_id, payload=b""):
         packet = varint(packet_id) + payload
@@ -105,7 +122,10 @@ class LocalPlayer(threading.Thread):
             length = read_varint(stream)
             if length > 8 * 1024 * 1024:
                 raise ValueError("Unexpected packet size")
-            packet = io.BytesIO(stream.read(length))
+            frame = stream.read(length)
+            if self.check_wire and phase == "game":
+                self.check_items(frame)
+            packet = io.BytesIO(frame)
             kind = read_varint(packet)
             if phase == "login":
                 if kind != 2:

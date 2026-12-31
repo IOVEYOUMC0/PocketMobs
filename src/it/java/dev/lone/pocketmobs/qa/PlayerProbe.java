@@ -10,6 +10,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Pig;
 import org.bukkit.entity.Player;
@@ -38,6 +39,8 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.Queue;
 import java.util.logging.Level;
+
+import static dev.lone.pocketmobs.qa.PocketMobsProbe.referenceId;
 
 /** A loopback client sends the actual use-item packets. Server-side menu events use that player's view. */
 final class PlayerProbe implements Listener
@@ -170,12 +173,16 @@ final class PlayerProbe implements Listener
             steps.add(() -> {
                 check(!pig.isValid() && Ball.hasMob(held()), "throw captured pig and delivered ball");
                 filled = held().clone();
+                check(referenceId(filled, "ProbePig") != null && Ball.getStoredMobType(filled) == EntityType.PIG,
+                        "player sees only a UUID and static appearance");
                 check(Ball.getUsages(filled) == -1, "unlimited ball did not lose uses");
                 denyRelease = true;
                 use();
             });
             steps.add(() -> {
                 check(held().equals(filled), "release veto preserves full item");
+                check(referenceId(filled, "ProbePig").equals(referenceId(held(), "ProbePig"))
+                        && Ball.getStoredMob(held()) != null, "veto retains the live reference");
                 denyRelease = false;
                 use();
             });
@@ -183,7 +190,12 @@ final class PlayerProbe implements Listener
                 check(held().equals(qa.getItemStack()), "release returns empty ball");
                 var pigs = pos.getWorld().getNearbyEntitiesByType(Pig.class, pos, 10);
                 check(pigs.size() == 1, "one released pig");
+                check(pigs.stream().allMatch(target -> target.customName() != null
+                        && target.customName().toString().contains("ProbePig")), "referenced pig name restored");
                 pigs.forEach(Pig::remove);
+                check(Ball.getStoredMob(filled) == null && Ball.freeMob(filled, pos.clone().add(0, 1, 4)) == null,
+                        "a copy cannot release the captured pig twice");
+                plugin.getLogger().info("PM_STORAGE_PLAYER_OK reference=" + referenceId(filled, "ProbePig"));
                 use();
             });
             steps.add(() -> {
@@ -371,6 +383,7 @@ final class PlayerProbe implements Listener
                     {
                         var config = new YamlConfiguration();
                         config.load(file.toFile());
+                        config.set("storage.mode", "server");
                         config.set("world-filter.whitelist.worlds", java.util.List.of("other_world"));
                         config.save(file.toFile());
                         Main.inst.reloadSettings();
@@ -437,6 +450,7 @@ final class PlayerProbe implements Listener
                         balls.save(file.toFile());
                         var settings = new YamlConfiguration();
                         settings.loadFromString(originalSettings);
+                        settings.set("storage.mode", "server");
                         settings.set("logic.ball-behaviour.return-to-inventory.on-catch-mob", false);
                         settings.set("logic.ball-behaviour.return-to-inventory.on-free-mob", false);
                         settings.save(settingsFile.toFile());
@@ -456,6 +470,7 @@ final class PlayerProbe implements Listener
             check(!Settings.get().returnToInvCatch && !Settings.get().returnToInvFree, "configured ground route");
             arena(true);
             spawnTarget();
+            pig.customName(Component.text("GroundPig"));
             qa = Settings.get().balls.byKey("farm_ball");
             player.getInventory().setItemInMainHand(qa.getItemStack().asQuantity(3));
             checkHeadModel = true;
@@ -464,7 +479,9 @@ final class PlayerProbe implements Listener
         steps.add(() -> {
             check(!pig.isValid() && held().equals(qa.getItemStack().asQuantity(2)), "stack spent one ball");
             player.getInventory().setItem(1, held().clone());
-            player.getInventory().setItemInMainHand(collectDrop(true, 3));
+            filled = collectDrop(true, 3);
+            check(referenceId(filled, "GroundPig") != null, "ground drop hides the pig behind a UUID");
+            player.getInventory().setItemInMainHand(filled.clone());
             denyDrops = true;
             use();
         });
@@ -473,13 +490,18 @@ final class PlayerProbe implements Listener
             var pigs = pos.getWorld().getNearbyEntitiesByType(Pig.class, pos, 10);
             check(pigs.size() == 1 && Ball.is(held()) && !Ball.hasMob(held()) && Ball.getUsages(held()) == 3,
                     "empty ball refunded on cancelled drop");
+            check(Ball.getStoredMob(filled) == null && pigs.stream().allMatch(target -> target.customName() != null
+                    && target.customName().toString().contains("GroundPig")), "ground reference consumed once");
             pigs.forEach(Pig::remove);
             spawnTarget();
+            pig.customName(Component.text("GroundPig"));
             use();
         });
         steps.add(() -> {
             check(held().isEmpty() && !pig.isValid(), "second capture went to ground");
-            player.getInventory().setItemInMainHand(collectDrop(true, 2));
+            ItemStack next = collectDrop(true, 2);
+            check(referenceId(next, "GroundPig") != null && !next.equals(filled), "new ground capture has a fresh UUID");
+            player.getInventory().setItemInMainHand(next);
             use();
         });
         steps.add(() -> {
@@ -543,15 +565,18 @@ final class PlayerProbe implements Listener
             player.getInventory().setHeldItemSlot(0);
             spawnTarget();
             pig.customName(Component.text("SavedDuringFlight"));
-            filled = Ball.catchMob(Settings.get().balls.byKey("farm_ball").getItemStack(), pig);
+            filled = Ball.catchMob(Settings.get().balls.byKey("farm_ball").getItemStack(), pig, true);
             check(filled != null, "seed full ball");
             pig.remove();
+            String id = referenceId(filled, "SavedDuringFlight");
+            check(id != null && Ball.getUsages(filled) == 3 && Ball.getStoredMobType(filled) == EntityType.PIG,
+                    "seed live private reference");
             player.getInventory().setItemInMainHand(filled);
             freeze = true;
             steps.add(this::use);
             steps.add(() -> {
                 check(held().isEmpty() && lastProjectile.isValid(), "shut down with a live throw");
-                plugin.getLogger().info("PM_RETURNS_SEED");
+                plugin.getLogger().info("PM_RETURNS_SEED reference=" + id);
                 plugin.getLogger().info("PM_PROBE_PASS seed checks=" + checks);
             });
             runNext();
@@ -561,16 +586,22 @@ final class PlayerProbe implements Listener
         int count = Arrays.stream(player.getInventory().getStorageContents())
                 .filter(Ball::hasMob).mapToInt(ItemStack::getAmount).sum();
         check(count == 1 && Ball.hasMob(held()), "returned a single filled ball");
-        check(held().lore().stream().anyMatch(line -> line.toString().contains("SavedDuringFlight")), "same returned payload");
+        String id = referenceId(held(), "SavedDuringFlight");
+        check(id != null, "returned private reference");
+        check(Ball.getStoredMobType(held()) == EntityType.PIG && Ball.getUsages(held()) == 3
+                && "farm_ball".equals(Ball.getName(held())), "reference still resolves after restart");
         if (phase.equals("verify"))
         {
+            ItemStack copy = held().clone();
             Pig restored = (Pig) Ball.freeMob(held(), pos.clone().add(0, 1, 4));
             check(restored != null && restored.customName().toString().contains("SavedDuringFlight"), "recovered mob released");
             restored.remove();
+            check(Ball.freeMob(copy, pos.clone().add(0, 1, 4)) == null && Ball.getStoredMob(copy) == null,
+                    "returned reference only works once");
             player.getInventory().clear();
             player.setGravity(true);
         }
-        plugin.getLogger().info("PM_RETURNS_" + phase.toUpperCase(Locale.ROOT));
+        plugin.getLogger().info("PM_RETURNS_" + phase.toUpperCase(Locale.ROOT) + " reference=" + id);
         plugin.getLogger().info("PM_PROBE_PASS " + phase + " checks=" + checks);
     }
 

@@ -1,5 +1,6 @@
 package dev.lone.pocketmobs;
 
+import dev.lone.pocketmobs.storage.MobStore;
 import dev.lone.pocketmobs.utils.PerfectSelfWorldProtectionUtils;
 import net.kyori.adventure.nbt.CompoundBinaryTag;
 import net.kyori.adventure.nbt.ListBinaryTag;
@@ -85,6 +86,32 @@ final class CaughtMobSpawnSupport
         if (target.getY() < world.getMinHeight() || target.getY() >= world.getMaxHeight()
                 || !world.getWorldBorder().isInside(target) || !target.isChunkLoaded()) return FAILED;
 
+        if (saved.record == null) return spawnAt(saved, target, player, world);
+        try (MobStore.Claim claim = saved.record.claim())
+        {
+            Result result = spawnAt(saved, target, player, world);
+            if (result.mob() != null)
+            {
+                // The world change is committed. Never restore a spent ball if cleanup fails.
+                try { claim.commit(); }
+                catch (IOException | RuntimeException ex)
+                {
+                    Main.inst.getLogger().warning("Released mob, but could not delete its spent .claim file ("
+                            + ex.getClass().getSimpleName() + ").");
+                }
+            }
+            return result;
+        }
+        catch (IOException | RuntimeException ex)
+        {
+            Main.inst.getLogger().warning("Mob record unavailable (" + ex.getClass().getSimpleName()
+                    + "). Keeping the filled ball.");
+            return FAILED;
+        }
+    }
+
+    private static Result spawnAt(CaughtMob saved, Location target, Player player, World world)
+    {
         try
         {
             Settings settings = Settings.get();

@@ -1,11 +1,34 @@
 {
   "plugin": "PocketMobs",
   "version": "2.2.0",
-  "plugin_sha256": "e0f8878689e64b8454cb07079e947f5af304e854e3068ae1a8ab0a28bdc29317",
-  "plugin_bytes": 297341,
+  "plugin_sha256": "bb1f9315defe14ab08890918364ae9293ab7f128f1c5252e631984d7a8943b5d",
+  "plugin_bytes": 310754,
   "date_utc": "2026-12-31",
-  "final_matrix": true,
-  "server_launches": 100,
+  "final_matrix": false,
+  "coverage": "10 complete five-phase runs, 20 API linkage checks",
+  "api_linkage": {
+    "folia-1.21.11": 472,
+    "folia-1.21.5": 472,
+    "folia-1.21.6": 472,
+    "folia-1.21.8": 472,
+    "folia-26.1.2": 472,
+    "folia-26.2": 472,
+    "folia-26.3": 472,
+    "paper-1.21.10": 472,
+    "paper-1.21.11": 472,
+    "paper-1.21.5": 472,
+    "paper-1.21.6": 472,
+    "paper-1.21.7": 472,
+    "paper-1.21.8": 472,
+    "paper-1.21.9": 472,
+    "paper-26.1.1": 472,
+    "paper-26.1.2": 472,
+    "paper-26.2": 472,
+    "paper-26.3": 472,
+    "paper-26.4": 472,
+    "paper-26.4.1": 472
+  },
+  "server_launches": 50,
   "test_environment": {
     "system": "Windows 11 amd64",
     "java_21": "21.0.9",
@@ -21,12 +44,13 @@
     "BallLoreTest": 2,
     "BallRulesTest": 13,
     "MobDataCodecTest": 5,
-    "RuleValidationTest": 26,
+    "RuleValidationTest": 37,
+    "MobStoreTest": 8,
     "ConfigurationTest": 7,
     "ProtectionIntegrationTest": 4
   },
   "fixtures_sha256": {
-    "carry.bin": "45aeea906dcb2c08421e5748ec738dda049097e9c3543e248a69315552383da7",
+    "carry.bin": "cff1dac94b831c0e56fa258607f11bcc572a413536ade41581454a43d9498db8",
     "old-farm_ball.bin": "26f83183b99959932a11f87e1203366617a15f615ca6a24076969eb527089180",
     "old-friend_ball.bin": "6988a8ba42aadfb3baa28d39b8a030604bceeae60164de41c5a14dd540dda240",
     "old-horse_ball.bin": "5cd885f4c852e3770d607d725f3f75a82f3c86c27b1743853be1dfc0b463d233",
@@ -40,37 +64,50 @@
       "channel": "ALPHA",
       "server_sha256": "2ae6ae22adf417699746e0f89fc2ef6cb6ee050a5f6608cee58f0535d60b509e",
       "java": 21,
-      "api_references": 468,
+      "api_references": 472,
       "entities": {
-        "checks": 266,
-        "tick_delay_warnings": 1,
+        "checks": 296,
+        "storage": {
+          "checks": 30,
+          "extra_pdc_bytes": 12288,
+          "item_bytes": 14274,
+          "reference_bytes": 557,
+          "dispenser_rollback": true,
+          "single_use": true,
+          "save_failure": true,
+          "switched_modes": true
+        },
         "mob_types": 78,
         "catalog": "mobs_78",
         "legacy_fixtures": 4,
         "remote_release": true,
         "metadata_cleanup": true,
         "payload_comparison_bytes": {
-          "snbt_utf8": 51446,
-          "native_gzip": 45450,
-          "snbt_item_serialized": 100860,
-          "native_item_serialized": 121375
+          "snbt_utf8": 51305,
+          "native_gzip": 45314,
+          "snbt_item_serialized": 100818,
+          "native_item_serialized": 121291
         }
       },
       "players": {
-        "checks": 78,
+        "checks": 85,
+        "storage_mode": "server",
         "wolf_ownership": true,
         "use_item_packets": 26,
         "launch_events": 23,
         "ground_and_timeout": true
       },
       "seed": {
-        "checks": 2
+        "checks": 3,
+        "same_reference": true
       },
       "recover": {
-        "checks": 3
+        "checks": 4,
+        "same_reference": true
       },
       "verify": {
-        "checks": 4
+        "checks": 6,
+        "same_reference": true
       }
     },
     {
@@ -80,9 +117,19 @@
       "channel": "STABLE",
       "server_sha256": "35e2dfa66b3491b9d2f0bb033679fa5aca1e1fdf097e7a06a80ce8afeda5c214",
       "java": 21,
-      "api_references": 468,
+      "api_references": 472,
       "entities": {
-        "checks": 271,
+        "checks": 301,
+        "storage": {
+          "checks": 30,
+          "extra_pdc_bytes": 12288,
+          "item_bytes": 14268,
+          "reference_bytes": 557,
+          "dispenser_rollback": true,
+          "single_use": true,
+          "save_failure": true,
+          "switched_modes": true
+        },
         "mob_types": 79,
         "catalog": "mobs_79",
         "legacy_fixtures": 4,
@@ -90,27 +137,31 @@
         "metadata_cleanup": true,
         "carry_fixture_match": true,
         "payload_comparison_bytes": {
-          "snbt_utf8": 52003,
-          "native_gzip": 45688,
-          "snbt_item_serialized": 101882,
-          "native_item_serialized": 122562
+          "snbt_utf8": 52001,
+          "native_gzip": 45363,
+          "snbt_item_serialized": 101886,
+          "native_item_serialized": 122172
         }
       },
       "players": {
-        "checks": 78,
+        "checks": 85,
+        "storage_mode": "server",
         "wolf_ownership": true,
         "use_item_packets": 26,
         "launch_events": 23,
         "ground_and_timeout": true
       },
       "seed": {
-        "checks": 2
+        "checks": 3,
+        "same_reference": true
       },
       "recover": {
-        "checks": 3
+        "checks": 4,
+        "same_reference": true
       },
       "verify": {
-        "checks": 4
+        "checks": 6,
+        "same_reference": true
       }
     },
     {
@@ -120,10 +171,19 @@
       "channel": "STABLE",
       "server_sha256": "83838188699cb2837e55b890fb1a1d39ad0710285ed633fbf9fc14e9f47ce078",
       "java": 21,
-      "api_references": 468,
+      "api_references": 472,
       "entities": {
-        "checks": 271,
-        "tick_delay_warnings": 1,
+        "checks": 301,
+        "storage": {
+          "checks": 30,
+          "extra_pdc_bytes": 12288,
+          "item_bytes": 14267,
+          "reference_bytes": 555,
+          "dispenser_rollback": true,
+          "single_use": true,
+          "save_failure": true,
+          "switched_modes": true
+        },
         "mob_types": 79,
         "catalog": "mobs_79",
         "legacy_fixtures": 4,
@@ -131,27 +191,31 @@
         "metadata_cleanup": true,
         "carry_fixture_match": true,
         "payload_comparison_bytes": {
-          "snbt_utf8": 51780,
-          "native_gzip": 45103,
-          "snbt_item_serialized": 101811,
-          "native_item_serialized": 121967
+          "snbt_utf8": 51914,
+          "native_gzip": 45542,
+          "snbt_item_serialized": 101708,
+          "native_item_serialized": 122383
         }
       },
       "players": {
-        "checks": 78,
+        "checks": 85,
+        "storage_mode": "server",
         "wolf_ownership": true,
         "use_item_packets": 26,
         "launch_events": 23,
         "ground_and_timeout": true
       },
       "seed": {
-        "checks": 2
+        "checks": 3,
+        "same_reference": true
       },
       "recover": {
-        "checks": 3
+        "checks": 4,
+        "same_reference": true
       },
       "verify": {
-        "checks": 4
+        "checks": 6,
+        "same_reference": true
       }
     },
     {
@@ -161,9 +225,19 @@
       "channel": "STABLE",
       "server_sha256": "8de7c52c3b02403503d16fac58003f1efef7dd7a0256786843927fa92ee57f1e",
       "java": 21,
-      "api_references": 468,
+      "api_references": 472,
       "entities": {
-        "checks": 271,
+        "checks": 301,
+        "storage": {
+          "checks": 30,
+          "extra_pdc_bytes": 12288,
+          "item_bytes": 14268,
+          "reference_bytes": 557,
+          "dispenser_rollback": true,
+          "single_use": true,
+          "save_failure": true,
+          "switched_modes": true
+        },
         "mob_types": 79,
         "catalog": "mobs_79",
         "legacy_fixtures": 4,
@@ -171,27 +245,31 @@
         "metadata_cleanup": true,
         "carry_fixture_match": true,
         "payload_comparison_bytes": {
-          "snbt_utf8": 51911,
-          "native_gzip": 45542,
-          "snbt_item_serialized": 101764,
-          "native_item_serialized": 122354
+          "snbt_utf8": 52244,
+          "native_gzip": 45870,
+          "snbt_item_serialized": 101916,
+          "native_item_serialized": 122738
         }
       },
       "players": {
-        "checks": 78,
+        "checks": 85,
+        "storage_mode": "server",
         "wolf_ownership": true,
         "use_item_packets": 26,
         "launch_events": 23,
         "ground_and_timeout": true
       },
       "seed": {
-        "checks": 2
+        "checks": 3,
+        "same_reference": true
       },
       "recover": {
-        "checks": 3
+        "checks": 4,
+        "same_reference": true
       },
       "verify": {
-        "checks": 4
+        "checks": 6,
+        "same_reference": true
       }
     },
     {
@@ -201,9 +279,19 @@
       "channel": "ALPHA",
       "server_sha256": "aec002e77c7566e49494fdf05430b96078ffd1d7430e652d4f338fef951e7a10",
       "java": 21,
-      "api_references": 468,
+      "api_references": 472,
       "entities": {
-        "checks": 273,
+        "checks": 303,
+        "storage": {
+          "checks": 30,
+          "extra_pdc_bytes": 12288,
+          "item_bytes": 14269,
+          "reference_bytes": 557,
+          "dispenser_rollback": true,
+          "single_use": true,
+          "save_failure": true,
+          "switched_modes": true
+        },
         "mob_types": 80,
         "catalog": "mobs_80",
         "legacy_fixtures": 4,
@@ -211,267 +299,31 @@
         "metadata_cleanup": true,
         "carry_fixture_match": true,
         "payload_comparison_bytes": {
-          "snbt_utf8": 52390,
-          "native_gzip": 46215,
-          "snbt_item_serialized": 103009,
-          "native_item_serialized": 124023
+          "snbt_utf8": 52425,
+          "native_gzip": 46038,
+          "snbt_item_serialized": 103169,
+          "native_item_serialized": 123918
         }
       },
       "players": {
-        "checks": 78,
+        "checks": 85,
+        "storage_mode": "server",
         "wolf_ownership": true,
         "use_item_packets": 26,
         "launch_events": 23,
         "ground_and_timeout": true
       },
       "seed": {
-        "checks": 2
+        "checks": 3,
+        "same_reference": true
       },
       "recover": {
-        "checks": 3
+        "checks": 4,
+        "same_reference": true
       },
       "verify": {
-        "checks": 4
-      }
-    },
-    {
-      "platform": "Paper",
-      "version": "1.21.10",
-      "build": 130,
-      "channel": "STABLE",
-      "server_sha256": "158703f75a26f842ea656b3dc6d75bf3d1ec176b97a2c36384d0b80b3871af53",
-      "java": 21,
-      "api_references": 468,
-      "entities": {
-        "checks": 273,
-        "mob_types": 80,
-        "catalog": "mobs_80",
-        "legacy_fixtures": 4,
-        "remote_release": true,
-        "metadata_cleanup": true,
-        "carry_fixture_match": true,
-        "payload_comparison_bytes": {
-          "snbt_utf8": 50113,
-          "native_gzip": 44396,
-          "snbt_item_serialized": 101753,
-          "native_item_serialized": 122183
-        }
-      },
-      "players": {
-        "checks": 78,
-        "wolf_ownership": true,
-        "use_item_packets": 26,
-        "launch_events": 23,
-        "ground_and_timeout": true
-      },
-      "seed": {
-        "checks": 2
-      },
-      "recover": {
-        "checks": 3
-      },
-      "verify": {
-        "checks": 4
-      }
-    },
-    {
-      "platform": "Paper",
-      "version": "1.21.11",
-      "build": 133,
-      "channel": "STABLE",
-      "server_sha256": "2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1",
-      "java": 21,
-      "api_references": 468,
-      "entities": {
-        "checks": 281,
-        "mob_types": 84,
-        "catalog": "mobs_84",
-        "legacy_fixtures": 4,
-        "remote_release": true,
-        "metadata_cleanup": true,
-        "carry_fixture_match": true,
-        "payload_comparison_bytes": {
-          "snbt_utf8": 52648,
-          "native_gzip": 46608,
-          "snbt_item_serialized": 106696,
-          "native_item_serialized": 128297
-        }
-      },
-      "players": {
-        "checks": 78,
-        "wolf_ownership": true,
-        "use_item_packets": 26,
-        "launch_events": 23,
-        "ground_and_timeout": true
-      },
-      "seed": {
-        "checks": 2
-      },
-      "recover": {
-        "checks": 3
-      },
-      "verify": {
-        "checks": 4
-      }
-    },
-    {
-      "platform": "Paper",
-      "version": "26.1.1",
-      "build": 29,
-      "channel": "ALPHA",
-      "server_sha256": "43d08ed52c7af4e9f72769122501a5c15f99c7ace0c428a3eef040fd3f6fdbc5",
-      "java": 25,
-      "api_references": 468,
-      "entities": {
-        "checks": 281,
-        "mob_types": 84,
-        "catalog": "mobs_84",
-        "legacy_fixtures": 4,
-        "remote_release": true,
-        "metadata_cleanup": true,
-        "carry_fixture_match": true,
-        "payload_comparison_bytes": {
-          "snbt_utf8": 56513,
-          "native_gzip": 49611,
-          "snbt_item_serialized": 109296,
-          "native_item_serialized": 131457
-        }
-      },
-      "players": {
-        "checks": 78,
-        "wolf_ownership": true,
-        "use_item_packets": 26,
-        "launch_events": 23,
-        "ground_and_timeout": true
-      },
-      "seed": {
-        "checks": 2
-      },
-      "recover": {
-        "checks": 3
-      },
-      "verify": {
-        "checks": 4
-      }
-    },
-    {
-      "platform": "Paper",
-      "version": "26.1.2",
-      "build": 74,
-      "channel": "STABLE",
-      "server_sha256": "1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7",
-      "java": 25,
-      "api_references": 468,
-      "entities": {
-        "checks": 281,
-        "mob_types": 84,
-        "catalog": "mobs_84",
-        "legacy_fixtures": 4,
-        "remote_release": true,
-        "metadata_cleanup": true,
-        "carry_fixture_match": true,
-        "payload_comparison_bytes": {
-          "snbt_utf8": 56516,
-          "native_gzip": 49405,
-          "snbt_item_serialized": 109204,
-          "native_item_serialized": 131246
-        }
-      },
-      "players": {
-        "checks": 78,
-        "wolf_ownership": true,
-        "use_item_packets": 26,
-        "launch_events": 23,
-        "ground_and_timeout": true
-      },
-      "seed": {
-        "checks": 2
-      },
-      "recover": {
-        "checks": 3
-      },
-      "verify": {
-        "checks": 4
-      }
-    },
-    {
-      "platform": "Paper",
-      "version": "26.2",
-      "build": 135,
-      "channel": "STABLE",
-      "server_sha256": "ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1",
-      "java": 25,
-      "api_references": 468,
-      "entities": {
-        "checks": 283,
-        "mob_types": 85,
-        "catalog": "mobs_85",
-        "legacy_fixtures": 4,
-        "remote_release": true,
-        "metadata_cleanup": true,
-        "carry_fixture_match": true,
-        "payload_comparison_bytes": {
-          "snbt_utf8": 54483,
-          "native_gzip": 48913,
-          "snbt_item_serialized": 109508,
-          "native_item_serialized": 131627
-        }
-      },
-      "players": {
-        "checks": 78,
-        "wolf_ownership": true,
-        "use_item_packets": 26,
-        "launch_events": 23,
-        "ground_and_timeout": true
-      },
-      "seed": {
-        "checks": 2
-      },
-      "recover": {
-        "checks": 3
-      },
-      "verify": {
-        "checks": 4
-      }
-    },
-    {
-      "platform": "Paper",
-      "version": "26.3",
-      "build": 278,
-      "channel": "STABLE",
-      "server_sha256": "4f241ca112ac83c862ef6ccb06fa9b6f89a2e65a3ca20d0d3e0ab90815683a80",
-      "java": 25,
-      "api_references": 468,
-      "entities": {
-        "checks": 283,
-        "mob_types": 85,
-        "catalog": "mobs_85",
-        "legacy_fixtures": 4,
-        "remote_release": true,
-        "metadata_cleanup": true,
-        "carry_fixture_match": true,
-        "payload_comparison_bytes": {
-          "snbt_utf8": 54419,
-          "native_gzip": 48720,
-          "snbt_item_serialized": 109391,
-          "native_item_serialized": 131440
-        }
-      },
-      "players": {
-        "checks": 78,
-        "wolf_ownership": true,
-        "use_item_packets": 26,
-        "launch_events": 23,
-        "ground_and_timeout": true
-      },
-      "seed": {
-        "checks": 2
-      },
-      "recover": {
-        "checks": 3
-      },
-      "verify": {
-        "checks": 4
+        "checks": 6,
+        "same_reference": true
       }
     },
     {
@@ -481,9 +333,19 @@
       "channel": "ALPHA",
       "server_sha256": "78efd34434bddbce82c796b2a5829ecebe1a7ef96260ecb66d380e0da5c69ddd",
       "java": 25,
-      "api_references": 468,
+      "api_references": 472,
       "entities": {
-        "checks": 285,
+        "checks": 315,
+        "storage": {
+          "checks": 30,
+          "extra_pdc_bytes": 12288,
+          "item_bytes": 14338,
+          "reference_bytes": 557,
+          "dispenser_rollback": true,
+          "single_use": true,
+          "save_failure": true,
+          "switched_modes": true
+        },
         "mob_types": 86,
         "catalog": "mobs_86",
         "legacy_fixtures": 4,
@@ -491,27 +353,31 @@
         "metadata_cleanup": true,
         "carry_fixture_match": true,
         "payload_comparison_bytes": {
-          "snbt_utf8": 55397,
-          "native_gzip": 49281,
-          "snbt_item_serialized": 110806,
-          "native_item_serialized": 132955
+          "snbt_utf8": 55402,
+          "native_gzip": 49249,
+          "snbt_item_serialized": 110621,
+          "native_item_serialized": 132979
         }
       },
       "players": {
-        "checks": 78,
+        "checks": 85,
+        "storage_mode": "server",
         "wolf_ownership": true,
         "use_item_packets": 26,
         "launch_events": 23,
         "ground_and_timeout": true
       },
       "seed": {
-        "checks": 2
+        "checks": 3,
+        "same_reference": true
       },
       "recover": {
-        "checks": 3
+        "checks": 4,
+        "same_reference": true
       },
       "verify": {
-        "checks": 4
+        "checks": 6,
+        "same_reference": true
       }
     },
     {
@@ -521,9 +387,19 @@
       "channel": "BETA",
       "server_sha256": "63ed116cc87ad2741044ee235b12f1bbcceddbf5699dfbfda6b528e2acf64010",
       "java": 25,
-      "api_references": 468,
+      "api_references": 472,
       "entities": {
-        "checks": 285,
+        "checks": 315,
+        "storage": {
+          "checks": 30,
+          "extra_pdc_bytes": 12288,
+          "item_bytes": 14337,
+          "reference_bytes": 557,
+          "dispenser_rollback": true,
+          "single_use": true,
+          "save_failure": true,
+          "switched_modes": true
+        },
         "mob_types": 86,
         "catalog": "mobs_86",
         "legacy_fixtures": 4,
@@ -531,27 +407,31 @@
         "metadata_cleanup": true,
         "carry_fixture_match": true,
         "payload_comparison_bytes": {
-          "snbt_utf8": 55138,
-          "native_gzip": 49370,
-          "snbt_item_serialized": 110578,
-          "native_item_serialized": 133049
+          "snbt_utf8": 55397,
+          "native_gzip": 49459,
+          "snbt_item_serialized": 110767,
+          "native_item_serialized": 133172
         }
       },
       "players": {
-        "checks": 78,
+        "checks": 85,
+        "storage_mode": "server",
         "wolf_ownership": true,
         "use_item_packets": 26,
         "launch_events": 23,
         "ground_and_timeout": true
       },
       "seed": {
-        "checks": 2
+        "checks": 3,
+        "same_reference": true
       },
       "recover": {
-        "checks": 3
+        "checks": 4,
+        "same_reference": true
       },
       "verify": {
-        "checks": 4
+        "checks": 6,
+        "same_reference": true
       }
     },
     {
@@ -561,76 +441,50 @@
       "channel": "ALPHA",
       "server_sha256": "ebeb8f2f9e97fd972c89ebc276bc547c6194c6542d3a1884e3cfef7228f69cdb",
       "java": 21,
-      "api_references": 468,
+      "api_references": 472,
       "entities": {
-        "checks": 266,
+        "checks": 296,
+        "storage": {
+          "checks": 30,
+          "extra_pdc_bytes": 12288,
+          "item_bytes": 14270,
+          "reference_bytes": 556,
+          "dispenser_rollback": true,
+          "single_use": true,
+          "save_failure": true,
+          "switched_modes": true
+        },
         "mob_types": 78,
         "catalog": "mobs_78",
         "legacy_fixtures": 4,
         "remote_release": true,
         "metadata_cleanup": true,
         "payload_comparison_bytes": {
-          "snbt_utf8": 51282,
-          "native_gzip": 45037,
-          "snbt_item_serialized": 100842,
-          "native_item_serialized": 120973
+          "snbt_utf8": 51371,
+          "native_gzip": 45085,
+          "snbt_item_serialized": 100730,
+          "native_item_serialized": 121045
         }
       },
       "players": {
-        "checks": 78,
+        "checks": 85,
+        "storage_mode": "server",
         "wolf_ownership": true,
         "use_item_packets": 26,
         "launch_events": 23,
         "ground_and_timeout": true
       },
       "seed": {
-        "checks": 2
+        "checks": 3,
+        "same_reference": true
       },
       "recover": {
-        "checks": 3
+        "checks": 4,
+        "same_reference": true
       },
       "verify": {
-        "checks": 4
-      }
-    },
-    {
-      "platform": "Folia",
-      "version": "1.21.6",
-      "build": 6,
-      "channel": "STABLE",
-      "server_sha256": "917a8abaa542c1d0ef0e969693e227a7bfe1c42e671aaa806309e00a64efc234",
-      "java": 21,
-      "api_references": 468,
-      "entities": {
-        "checks": 271,
-        "mob_types": 79,
-        "catalog": "mobs_79",
-        "legacy_fixtures": 4,
-        "remote_release": true,
-        "metadata_cleanup": true,
-        "carry_fixture_match": true,
-        "payload_comparison_bytes": {
-          "snbt_utf8": 52004,
-          "native_gzip": 45495,
-          "snbt_item_serialized": 101791,
-          "native_item_serialized": 122371
-        }
-      },
-      "players": {
-        "checks": 78,
-        "wolf_ownership": true,
-        "use_item_packets": 26,
-        "launch_events": 23,
-        "ground_and_timeout": true
-      },
-      "seed": {
-        "checks": 2
-      },
-      "recover": {
-        "checks": 3
-      },
-      "verify": {
-        "checks": 4
+        "checks": 6,
+        "same_reference": true
       }
     },
     {
@@ -640,9 +494,19 @@
       "channel": "STABLE",
       "server_sha256": "233843cfd5001b6f658fcab549178d694cc37f0277d004ea295de0a94c57278f",
       "java": 21,
-      "api_references": 468,
+      "api_references": 472,
       "entities": {
-        "checks": 271,
+        "checks": 301,
+        "storage": {
+          "checks": 30,
+          "extra_pdc_bytes": 12288,
+          "item_bytes": 14271,
+          "reference_bytes": 558,
+          "dispenser_rollback": true,
+          "single_use": true,
+          "save_failure": true,
+          "switched_modes": true
+        },
         "mob_types": 79,
         "catalog": "mobs_79",
         "legacy_fixtures": 4,
@@ -650,147 +514,31 @@
         "metadata_cleanup": true,
         "carry_fixture_match": true,
         "payload_comparison_bytes": {
-          "snbt_utf8": 51802,
-          "native_gzip": 45569,
-          "snbt_item_serialized": 101711,
-          "native_item_serialized": 122449
+          "snbt_utf8": 51768,
+          "native_gzip": 45364,
+          "snbt_item_serialized": 101561,
+          "native_item_serialized": 122215
         }
       },
       "players": {
-        "checks": 78,
+        "checks": 85,
+        "storage_mode": "server",
         "wolf_ownership": true,
         "use_item_packets": 26,
         "launch_events": 23,
         "ground_and_timeout": true
       },
       "seed": {
-        "checks": 2
+        "checks": 3,
+        "same_reference": true
       },
       "recover": {
-        "checks": 3
+        "checks": 4,
+        "same_reference": true
       },
       "verify": {
-        "checks": 4
-      }
-    },
-    {
-      "platform": "Folia",
-      "version": "1.21.11",
-      "build": 14,
-      "channel": "STABLE",
-      "server_sha256": "f52c408490a0225611e67907a3ca19f7e6da2c6bc899e715d5f46844e7103c39",
-      "java": 21,
-      "api_references": 468,
-      "entities": {
-        "checks": 281,
-        "mob_types": 84,
-        "catalog": "mobs_84",
-        "legacy_fixtures": 4,
-        "remote_release": true,
-        "metadata_cleanup": true,
-        "carry_fixture_match": true,
-        "payload_comparison_bytes": {
-          "snbt_utf8": 52659,
-          "native_gzip": 46779,
-          "snbt_item_serialized": 106561,
-          "native_item_serialized": 128470
-        }
-      },
-      "players": {
-        "checks": 78,
-        "wolf_ownership": true,
-        "use_item_packets": 26,
-        "launch_events": 23,
-        "ground_and_timeout": true
-      },
-      "seed": {
-        "checks": 2
-      },
-      "recover": {
-        "checks": 3
-      },
-      "verify": {
-        "checks": 4
-      }
-    },
-    {
-      "platform": "Folia",
-      "version": "26.1.2",
-      "build": 8,
-      "channel": "STABLE",
-      "server_sha256": "607afd1c3320008e1ffd2eaee6780ace4419d5f8c527b75e79f259be79ebf57b",
-      "java": 25,
-      "api_references": 468,
-      "entities": {
-        "checks": 281,
-        "mob_types": 84,
-        "catalog": "mobs_84",
-        "legacy_fixtures": 4,
-        "remote_release": true,
-        "metadata_cleanup": true,
-        "carry_fixture_match": true,
-        "payload_comparison_bytes": {
-          "snbt_utf8": 56593,
-          "native_gzip": 49755,
-          "snbt_item_serialized": 109241,
-          "native_item_serialized": 131572
-        }
-      },
-      "players": {
-        "checks": 78,
-        "wolf_ownership": true,
-        "use_item_packets": 26,
-        "launch_events": 23,
-        "ground_and_timeout": true
-      },
-      "seed": {
-        "checks": 2
-      },
-      "recover": {
-        "checks": 3
-      },
-      "verify": {
-        "checks": 4
-      }
-    },
-    {
-      "platform": "Folia",
-      "version": "26.2",
-      "build": 7,
-      "channel": "BETA",
-      "server_sha256": "128a634192261cd38bb4a5dc54075018a0f896fd6c6f529e37dca6e99e32b3b3",
-      "java": 25,
-      "api_references": 468,
-      "entities": {
-        "checks": 283,
-        "mob_types": 85,
-        "catalog": "mobs_85",
-        "legacy_fixtures": 4,
-        "remote_release": true,
-        "metadata_cleanup": true,
-        "carry_fixture_match": true,
-        "payload_comparison_bytes": {
-          "snbt_utf8": 54571,
-          "native_gzip": 48462,
-          "snbt_item_serialized": 109563,
-          "native_item_serialized": 131208
-        }
-      },
-      "players": {
-        "checks": 78,
-        "wolf_ownership": true,
-        "use_item_packets": 26,
-        "launch_events": 23,
-        "ground_and_timeout": true
-      },
-      "seed": {
-        "checks": 2
-      },
-      "recover": {
-        "checks": 3
-      },
-      "verify": {
-        "checks": 4
+        "checks": 6,
+        "same_reference": true
       }
     },
     {
@@ -800,9 +548,19 @@
       "channel": "STABLE",
       "server_sha256": "c6c4db65d72cad13f3c6b3ebb994298c787db4b71e849ce44153876b349a086e",
       "java": 25,
-      "api_references": 468,
+      "api_references": 472,
       "entities": {
-        "checks": 283,
+        "checks": 313,
+        "storage": {
+          "checks": 30,
+          "extra_pdc_bytes": 12288,
+          "item_bytes": 14294,
+          "reference_bytes": 558,
+          "dispenser_rollback": true,
+          "single_use": true,
+          "save_failure": true,
+          "switched_modes": true
+        },
         "mob_types": 85,
         "catalog": "mobs_85",
         "legacy_fixtures": 4,
@@ -810,30 +568,64 @@
         "metadata_cleanup": true,
         "carry_fixture_match": true,
         "payload_comparison_bytes": {
-          "snbt_utf8": 54759,
-          "native_gzip": 48559,
-          "snbt_item_serialized": 109641,
-          "native_item_serialized": 131293
+          "snbt_utf8": 54838,
+          "native_gzip": 48487,
+          "snbt_item_serialized": 109647,
+          "native_item_serialized": 131230
         }
       },
       "players": {
-        "checks": 78,
+        "checks": 85,
+        "storage_mode": "server",
         "wolf_ownership": true,
         "use_item_packets": 26,
         "launch_events": 23,
         "ground_and_timeout": true
       },
       "seed": {
-        "checks": 2
+        "checks": 3,
+        "same_reference": true
       },
       "recover": {
-        "checks": 3
+        "checks": 4,
+        "same_reference": true
       },
       "verify": {
-        "checks": 4
+        "checks": 6,
+        "same_reference": true
       }
     }
   ],
+  "additional_tests": {
+    "configuration_2_1_4": {
+      "target": "paper-26.4-71.jar",
+      "checks": {
+        "entities": 315,
+        "players": 85
+      },
+      "files_unchanged": 4
+    },
+    "uuid_upgrade": {
+      "source": "paper-1.21.5-114.jar",
+      "target": "paper-26.4-71.jar",
+      "checks": {
+        "seed": 3,
+        "recover": 4,
+        "verify": 6
+      },
+      "same_reference": true,
+      "record_consumed": true
+    },
+    "wire_check": {
+      "server": "folia-26.3-31.jar",
+      "references": 5,
+      "only_record_uuid": true
+    },
+    "entities_only": {
+      "paper-1.21.10-130.jar": 303,
+      "paper-1.21.11-133.jar": 311
+    }
+  },
   "mob_catalogs": {
     "mobs_78": [
       "ALLAY",
@@ -1075,92 +867,6 @@
       "ZOGLIN",
       "ZOMBIE",
       "ZOMBIE_HORSE",
-      "ZOMBIE_VILLAGER",
-      "ZOMBIFIED_PIGLIN"
-    ],
-    "mobs_84": [
-      "ALLAY",
-      "ARMADILLO",
-      "AXOLOTL",
-      "BAT",
-      "BEE",
-      "BLAZE",
-      "BOGGED",
-      "BREEZE",
-      "CAMEL",
-      "CAMEL_HUSK",
-      "CAT",
-      "CAVE_SPIDER",
-      "CHICKEN",
-      "COD",
-      "COPPER_GOLEM",
-      "COW",
-      "CREAKING",
-      "CREEPER",
-      "DOLPHIN",
-      "DONKEY",
-      "DROWNED",
-      "ENDERMAN",
-      "ENDERMITE",
-      "EVOKER",
-      "FOX",
-      "FROG",
-      "GHAST",
-      "GIANT",
-      "GLOW_SQUID",
-      "GOAT",
-      "GUARDIAN",
-      "HAPPY_GHAST",
-      "HOGLIN",
-      "HORSE",
-      "HUSK",
-      "ILLUSIONER",
-      "IRON_GOLEM",
-      "LLAMA",
-      "MAGMA_CUBE",
-      "MOOSHROOM",
-      "MULE",
-      "NAUTILUS",
-      "OCELOT",
-      "PANDA",
-      "PARCHED",
-      "PARROT",
-      "PHANTOM",
-      "PIG",
-      "PIGLIN",
-      "PIGLIN_BRUTE",
-      "PILLAGER",
-      "POLAR_BEAR",
-      "PUFFERFISH",
-      "RABBIT",
-      "SALMON",
-      "SHEEP",
-      "SHULKER",
-      "SILVERFISH",
-      "SKELETON",
-      "SKELETON_HORSE",
-      "SLIME",
-      "SNIFFER",
-      "SNOW_GOLEM",
-      "SPIDER",
-      "SQUID",
-      "STRAY",
-      "STRIDER",
-      "TADPOLE",
-      "TRADER_LLAMA",
-      "TROPICAL_FISH",
-      "TURTLE",
-      "VEX",
-      "VILLAGER",
-      "VINDICATOR",
-      "WANDERING_TRADER",
-      "WITCH",
-      "WITHER_SKELETON",
-      "WOLF",
-      "ZOGLIN",
-      "ZOMBIE",
-      "ZOMBIE_HORSE",
-      "ZOMBIE_NAUTILUS",
       "ZOMBIE_VILLAGER",
       "ZOMBIFIED_PIGLIN"
     ],

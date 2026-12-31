@@ -4,6 +4,7 @@ import dev.lone.pocketmobs.CaughtMob;
 import dev.lone.pocketmobs.Constants;
 import dev.lone.pocketmobs.Main;
 import dev.lone.pocketmobs.Settings;
+import dev.lone.pocketmobs.storage.MobStore;
 import dev.lone.pocketmobs.utils.CustomConfigFile;
 import dev.lone.pocketmobs.utils.HeadUtils;
 import io.papermc.paper.persistence.PersistentDataContainerView;
@@ -28,6 +29,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -45,6 +47,7 @@ public final class Ball
     private static final NamespacedKey USES = Constants.key("pbusages");
     private static final NamespacedKey CHANCE = Constants.key("pbcatchsuccess");
     private static final NamespacedKey MOB = Constants.key("pbmobdata");
+    private static final NamespacedKey MOB_ID = Constants.key("pbmobid");
     private static final NamespacedKey UNIQUE = Constants.key("pbantistackrandom");
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacySection();
 
@@ -201,16 +204,106 @@ public final class Ball
         return pdc != null && pdc.has(key, type) ? pdc.get(key, type) : fallback;
     }
 
-    public static String getName(ItemStack item) { return read(item, NAME, PersistentDataType.STRING, null); }
-    public static int getMaxUsages(ItemStack item) { return read(item, MAX_USES, PersistentDataType.INTEGER, 1); }
+    public static boolean isReference(ItemStack item)
+    {
+        PersistentDataContainerView pdc = view(item);
+        return pdc != null && pdc.has(MOB_ID);
+    }
+
+    /** Resolve once per throw. Never expose an inline copy of a server-backed ball. */
+    public static final class Contents
+    {
+        private final ItemStack item;
+        private final MobStore.Snapshot record;
+
+        private Contents(ItemStack item, MobStore.Snapshot record)
+        {
+            this.item = item;
+            this.record = record;
+        }
+
+        public String name() { return read(item, NAME, PersistentDataType.STRING, null); }
+        public int maxUsages() { return read(item, MAX_USES, PersistentDataType.INTEGER, 1); }
+        public int usages()
+        {
+            // Older unlimited balls can have a stale zero counter.
+            return maxUsages() == -1 ? -1 : Math.max(0, read(item, USES, PersistentDataType.INTEGER, 1));
+        }
+
+        public CaughtMob mob()
+        {
+            if (item.getAmount() != 1) return null;
+            return CaughtMob.readFrom(read(item, MOB, PersistentDataType.TAG_CONTAINER, null), record);
+        }
+
+        public ItemStack emptyAfterRelease()
+        {
+            return usages() == 0 ? null : clearMob(item.clone());
+        }
+    }
+
+    public static Contents resolve(ItemStack item)
+    {
+        PersistentDataContainerView pdc = view(item);
+        if (pdc == null) return null;
+        if (!pdc.has(MOB_ID)) return new Contents(item, null);
+        if (!pdc.has(MOB_ID, PersistentDataType.STRING) || pdc.getKeys().stream()
+                .anyMatch(key -> key.getNamespace().equals(Constants.NAMESPACE) && !key.equals(MOB_ID)))
+            return null;
+        try
+        {
+            String value = pdc.get(MOB_ID, PersistentDataType.STRING);
+            if (value == null || value.length() != 36) return null;
+            UUID id = UUID.fromString(value);
+            if (!id.toString().equals(value)) return null;
+            MobStore.Snapshot record = Main.inst.mobStore().snapshot(id);
+            ItemStack stored = ItemStack.deserializeBytes(record.data());
+            return validRecord(stored) ? new Contents(stored, record) : null;
+        }
+        catch (IOException | RuntimeException ex)
+        {
+            if (Settings.get().debug) Main.inst.getLogger().warning("Cannot read server ball record ("
+                    + ex.getClass().getSimpleName() + ").");
+            return null;
+        }
+    }
+
+    // Apply identical checks before removing a mob and when reading the record back.
+    private static boolean validRecord(ItemStack item)
+    {
+        PersistentDataContainerView data = view(item);
+        return data != null && item.getAmount() == 1 && !data.has(MOB_ID)
+                && read(item, MARKER, PersistentDataType.BOOLEAN, false)
+                && data.has(NAME, PersistentDataType.STRING) && data.has(MOB, PersistentDataType.TAG_CONTAINER)
+                && data.has(USES, PersistentDataType.INTEGER) && data.has(MAX_USES, PersistentDataType.INTEGER);
+    }
+
+    public static String getName(ItemStack item)
+    {
+        Contents contents = resolve(item);
+        return contents == null ? null : contents.name();
+    }
+    public static int getMaxUsages(ItemStack item)
+    {
+        Contents contents = resolve(item);
+        return contents == null ? 1 : contents.maxUsages();
+    }
     public static int getUsages(ItemStack item)
     {
-        // A 2.0 miss could turn an unlimited ball's counter into zero. Its original
-        // maximum survives and remains authoritative, even after a catalog reload.
-        return getMaxUsages(item) == -1 ? -1 : Math.max(0, read(item, USES, PersistentDataType.INTEGER, 1));
+        Contents contents = resolve(item);
+        return contents == null ? 1 : contents.usages();
     }
-    public static double getCatchSuccess(ItemStack item) { return read(item, CHANCE, PersistentDataType.DOUBLE, 100.0); }
-    public static boolean is(ItemStack item) { return read(item, MARKER, PersistentDataType.BOOLEAN, false); }
+    public static double getCatchSuccess(ItemStack item)
+    {
+        Contents contents = resolve(item);
+        return contents == null ? 100.0 : read(contents.item, CHANCE, PersistentDataType.DOUBLE, 100.0);
+    }
+    public static boolean is(ItemStack item)
+    {
+        PersistentDataContainerView pdc = view(item);
+        return pdc != null && (pdc.has(MOB_ID) || (pdc.has(MARKER, PersistentDataType.BOOLEAN)
+                && Boolean.TRUE.equals(pdc.get(MARKER, PersistentDataType.BOOLEAN))));
+    }
 
     /** Repair implicit italics on old items without rebuilding their lore or decoding the mob. */
     public static boolean removeItalicFormatting(ItemStack item)
@@ -237,7 +330,7 @@ public final class Ball
     {
         PersistentDataContainerView pdc = view(item);
         // A corrupt or unknown payload must never be overwritten by a fresh capture.
-        return pdc != null && pdc.has(MOB);
+        return pdc != null && (pdc.has(MOB) || pdc.has(MOB_ID));
     }
 
     public boolean depleted(ItemStack item)
@@ -252,7 +345,7 @@ public final class Ball
 
     public static ItemStack reduceUsages(ItemStack stack, int amount, Entity target)
     {
-        if (!is(stack)) return stack;
+        if (!is(stack) || isReference(stack)) return stack;
         int previous = getUsages(stack);
         int remaining = remainingUses(previous, amount);
         return previous == remaining ? stack : updateLore(stack, target, null, remaining);
@@ -292,14 +385,62 @@ public final class Ball
         Settings settings = Settings.get();
         Ball original = settings.balls.byItemStack(stack);
         double chance = refreshChance(pdc, stack, original);
+        if (settings.storageMode == Settings.StorageMode.SERVER)
+        {
+            if (original == null) return null;
+            ItemStack stored = stack.clone();
+            // Only the original ball metadata and mob payload are needed for restoration.
+            meta.lore(null);
+            if (!stored.setItemMeta(meta) || !validRecord(stored)) return null;
+            return original.store(stored, settings.lang);
+        }
         meta.lore(filledLore(settings.lang, uses, getMaxUsages(stack), chance, original, target, saved));
         return stack.setItemMeta(meta) ? stack : null;
+    }
+
+    private ItemStack store(ItemStack stored, CustomConfigFile lang)
+    {
+        ItemStack reference = getProjectileModel();
+        ItemMeta appearance = reference.getItemMeta();
+        appearance.lore(List.of(line(lang.getColored("server-ball-lore"))));
+        UUID id = null;
+        try
+        {
+            id = Main.inst.mobStore().save(stored.serializeAsBytes());
+            appearance.getPersistentDataContainer().set(MOB_ID, PersistentDataType.STRING, id.toString());
+            if (!reference.setItemMeta(appearance)) throw new IllegalStateException("Cannot prepare reference");
+            return reference;
+        }
+        catch (IOException | RuntimeException ex)
+        {
+            if (id != null) discard(id);
+            Main.inst.getLogger().warning("Could not save captured mob (" + ex.getClass().getSimpleName()
+                    + "). Check the PocketMobs/mobs directory and available disk space.");
+            return null;
+        }
+    }
+
+    /** Only for a newly captured ball that was never given to a player. */
+    public static void discardUnissued(ItemStack stack)
+    {
+        String value = read(stack, MOB_ID, PersistentDataType.STRING, null);
+        if (value != null) discard(UUID.fromString(value));
+    }
+
+    private static void discard(UUID id)
+    {
+        try (MobStore.Claim claim = Main.inst.mobStore().claim(id)) { claim.commit(); }
+        catch (IOException | RuntimeException ex)
+        {
+            Main.inst.getLogger().warning("Could not clean up an unissued ball record (" + ex.getClass().getSimpleName() + ").");
+        }
     }
 
     public static CaughtMob getStoredMob(ItemStack stack)
     {
         if (!is(stack) || stack.getAmount() != 1) return null;
-        return CaughtMob.readFrom(read(stack, MOB, PersistentDataType.TAG_CONTAINER, null));
+        Contents contents = resolve(stack);
+        return contents == null ? null : contents.mob();
     }
 
     public static EntityType getStoredMobType(ItemStack stack)
@@ -323,6 +464,13 @@ public final class Ball
     public static ItemStack removeMob(ItemStack stack)
     {
         if (!is(stack)) return stack;
+        Contents contents = resolve(stack);
+        if (contents == null) return stack;
+        return clearMob(contents.record == null ? stack : contents.item.clone());
+    }
+
+    private static ItemStack clearMob(ItemStack stack)
+    {
         ItemMeta meta = stack.getItemMeta();
         meta.getPersistentDataContainer().remove(MOB);
         meta.getPersistentDataContainer().remove(UNIQUE);
@@ -353,6 +501,7 @@ public final class Ball
 
     public static ItemStack updateLore(ItemStack stack, Entity target, CaughtMob saved)
     {
+        if (isReference(stack)) return stack;
         return updateLore(stack, target, saved, getUsages(stack));
     }
 

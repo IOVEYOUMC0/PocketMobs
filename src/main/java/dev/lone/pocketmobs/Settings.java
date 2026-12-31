@@ -10,6 +10,8 @@ import java.util.Set;
 /** Prepared in full on the global thread, then published as a single volatile reference. */
 public final class Settings
 {
+    public enum StorageMode { ITEM, SERVER }
+    public final StorageMode storageMode;
     private static final int CONFIG_VERSION = 5;
     private static final String BEHAVIOUR = "logic.ball-behaviour.";
     private static final String PROTECTION = "logic.catch-protection.";
@@ -82,6 +84,7 @@ public final class Settings
 
     static void validate(YamlConfiguration yaml)
     {
+        storageMode(yaml);
         if (yaml.contains("config-version") && !yaml.isInt("config-version"))
             throw new IllegalArgumentException("config-version must be an integer.");
         for (String key : List.of("world-filter", "world-filter.whitelist", "world-filter.blacklist",
@@ -102,6 +105,22 @@ public final class Settings
                 throw new IllegalArgumentException("config.yml " + key + " must be true or false.");
     }
 
+    static StorageMode storageMode(YamlConfiguration yaml)
+    {
+        if (yaml.contains("storage") && !yaml.isConfigurationSection("storage"))
+            throw new IllegalArgumentException("config.yml storage must be a section.");
+        // Bukkit's getString() coerces non-string objects, including arbitrary toString() results.
+        Object value = yaml.get("storage.mode", "item");
+        if (!(value instanceof String mode) || mode.isBlank())
+            throw new IllegalArgumentException("config.yml storage.mode must be a non-empty string.");
+        return switch (mode.strip().toLowerCase(java.util.Locale.ROOT))
+        {
+            case "item" -> StorageMode.ITEM;
+            case "server" -> StorageMode.SERVER;
+            default -> throw new IllegalArgumentException("config.yml storage.mode must be item or server.");
+        };
+    }
+
     Settings(Main plugin)
     {
         CustomConfigFile config = new CustomConfigFile(plugin, "config");
@@ -111,6 +130,7 @@ public final class Settings
         if (version > CONFIG_VERSION)
             throw new IllegalArgumentException("This config.yml needs a newer PocketMobs version.");
         migrate(yaml, version);
+        storageMode = storageMode(yaml);
         worlds = WorldFilter.read(yaml);
         blockOtherPlayersPets = yaml.getBoolean(PROTECTION + "block-other-players-pets", true);
         blockPetPluginPets = yaml.getBoolean(PROTECTION + "block-pet-plugin-pets", true);

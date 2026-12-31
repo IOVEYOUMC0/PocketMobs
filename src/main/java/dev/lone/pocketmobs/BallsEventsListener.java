@@ -52,7 +52,7 @@ import java.util.logging.Level;
 public final class BallsEventsListener implements Listener
 {
     private static final long MAX_FLIGHT_TICKS = 20 * 30;
-    private record Flight(Player owner, Snowball projectile, ItemStack original) {}
+    private record Flight(Player owner, Snowball projectile, ItemStack original, Ball.Contents contents) {}
 
     // Removing an entry claims the single ball. Hit, removal, timeout and quit may race on Folia.
     private final Map<UUID, Flight> flights = new ConcurrentHashMap<>();
@@ -191,22 +191,28 @@ public final class BallsEventsListener implements Listener
     private void launch(Player player, ItemStack stack)
     {
         Settings settings = Settings.get();
-        Ball ball = settings.balls.byItemStack(stack);
         boolean release = Ball.hasMob(stack);
         String permission = release ? Constants.Permissions.USER_RELEASE : Constants.Permissions.USER_CATCH;
-        String error = null;
-        if (ball == null) error = "unknown-ball-type";
-        else if (!settings.allows(player.getWorld().getName())) error = "world-not-allowed";
-        else if (!player.hasPermission(permission)) error = release ? "cant-release-here" : "cant-catch-here";
-        else if (!release && ball.depleted(stack)) error = "no-usages-left";
-        if (error != null)
+        boolean allowedWorld = settings.allows(player.getWorld().getName());
+        if (!allowedWorld || !player.hasPermission(permission))
         {
+            String error = !allowedWorld ? "world-not-allowed"
+                    : release ? "cant-release-here" : "cant-catch-here";
             ActionBar.send(player, settings.lang.getColored(error));
             return;
         }
 
         int slot = player.getInventory().getHeldItemSlot();
         ItemStack original = stack.asOne();
+        Ball.Contents contents = Ball.resolve(original);
+        Ball ball = contents == null ? null : settings.balls.byKey(contents.name());
+        if (ball == null || (!release && contents.usages() == 0))
+        {
+            String error = contents == null ? "server-ball-unavailable"
+                    : ball == null ? "unknown-ball-type" : "no-usages-left";
+            ActionBar.send(player, settings.lang.getColored(error));
+            return;
+        }
         // The projectile carries the inexpensive visual template only. The full mob stays server-side.
         Snowball projectile = player.launchProjectile(Snowball.class, null, snowball -> {
             snowball.setItem(ball.getProjectileModel());
@@ -224,7 +230,7 @@ public final class BallsEventsListener implements Listener
         }
         player.getInventory().setItemInMainHand(hand.getAmount() == 1 ? null : hand.asQuantity(hand.getAmount() - 1));
         UUID id = projectile.getUniqueId();
-        Flight flight = new Flight(player, projectile, original);
+        Flight flight = new Flight(player, projectile, original, contents);
         flights.put(id, flight);
         // The entity scheduler is retired with the projectile. No periodic map scan or cross-region reads.
         if (!projectile.getScheduler().execute(Main.inst, () -> {
@@ -262,7 +268,7 @@ public final class BallsEventsListener implements Listener
             return;
         }
         Settings settings = Settings.get();
-        Ball ball = settings.balls.byItemStack(original);
+        Ball ball = settings.balls.byKey(flight.contents().name());
         boolean release = Ball.hasMob(original);
         if (!settings.allows(hit.getWorld().getName()) || ball == null
                 || !player.hasPermission(release ? Constants.Permissions.USER_RELEASE : Constants.Permissions.USER_CATCH))
@@ -296,7 +302,7 @@ public final class BallsEventsListener implements Listener
                     message = "cant-release-here";
                     return;
                 }
-                CaughtMob saved = Ball.getStoredMob(original);
+                CaughtMob saved = flight.contents().mob();
                 if (saved == null)
                 {
                     effect = BallEffectType.NOT_SPAWNED;
@@ -309,7 +315,7 @@ public final class BallsEventsListener implements Listener
                     message = "cant-release-here";
                     return;
                 }
-                ItemStack empty = ball.depleted(original) ? null : Ball.removeMob(original.clone());
+                ItemStack empty = flight.contents().emptyAfterRelease();
                 CaughtMobSpawnSupport.Result spawn = CaughtMobSpawnSupport.spawn(saved, hit, player);
                 if (spawn.denied())
                 {
@@ -357,8 +363,20 @@ public final class BallsEventsListener implements Listener
                 return;
             }
             // Never dismount a rider, eject passengers or remove the target on a denied/failed attempt.
-            target.remove();
-            result = filled;
+            try
+            {
+                target.remove();
+            }
+            finally
+            {
+                if (target.isValid()) Ball.discardUnissued(filled);
+                else result = filled;
+            }
+            if (result == original)
+            {
+                message = "catch-error-retry";
+                return;
+            }
             give = settings.returnToInvCatch;
             effect = BallEffectType.CATCH;
             message = "caugth-successfully";
@@ -490,21 +508,24 @@ public final class BallsEventsListener implements Listener
     private void dispense(Block block, Material source, ItemStack original)
     {
         Settings settings = Settings.get();
-        Ball ball = settings.balls.byItemStack(original);
-        if (ball == null || !settings.dropperSpawnMob || !settings.allows(block.getWorld().getName())
-                || block.getType() != source) return;
+        if (!settings.dropperSpawnMob || !settings.allows(block.getWorld().getName()) || block.getType() != source) return;
+        Ball.Contents contents = Ball.resolve(original);
+        Ball ball = contents == null ? null : settings.balls.byKey(contents.name());
+        if (ball == null) return;
         Location target = block.getLocation().add(0.5, 1, 0.5);
         if (!ProtectionUtils.canDispenseMob(block, target.clone()) || block.getType() != source
                 || !(block.getState(false) instanceof Container container)) return;
 
-        ItemStack empty = ball.depleted(original) ? null : Ball.removeMob(original.clone());
+        CaughtMob saved = contents.mob();
+        if (saved == null) return;
+        ItemStack empty = contents.emptyAfterRelease();
         Inventory inventory = container.getInventory();
         if (!inventory.removeItem(original.clone()).isEmpty()) return;
 
         boolean released = false;
         try
         {
-            released = Ball.freeMob(original, target) != null;
+            released = saved.spawnEntity(target) != null;
         }
         finally
         {

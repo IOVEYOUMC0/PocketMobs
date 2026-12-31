@@ -26,6 +26,38 @@ class RuleValidationTest
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"storage: item", "storage: []", "storage: {mode: true}", "storage: {mode: 1}",
+            "storage: {mode: [server]}", "storage: {mode: {}}", "storage: {mode: ''}",
+            "storage: {mode: '   '}", "storage: {mode: database}"})
+    void invalidStorageSettingsAreRejected(String raw) throws Exception
+    {
+        var yaml = new YamlConfiguration();
+        yaml.loadFromString(raw);
+        assertThrows(IllegalArgumentException.class, () -> Settings.validate(yaml));
+    }
+
+    @Test
+    void storageModeRequiresAnActualString()
+    {
+        var yaml = new YamlConfiguration();
+        yaml.set("storage.mode", new StringBuilder("server"));
+        assertThrows(IllegalArgumentException.class, () -> Settings.validate(yaml));
+    }
+
+    @Test
+    void storageDefaultsToItemAndAcceptsBothModes()
+    {
+        var yaml = new YamlConfiguration();
+        assertEquals(Settings.StorageMode.ITEM, Settings.storageMode(yaml));
+        yaml.createSection("storage");
+        assertEquals(Settings.StorageMode.ITEM, Settings.storageMode(yaml));
+        yaml.set("storage.mode", "  SeRvEr  ");
+        assertEquals(Settings.StorageMode.SERVER, Settings.storageMode(yaml));
+        yaml.set("storage.mode", "item");
+        assertEquals(Settings.StorageMode.ITEM, Settings.storageMode(yaml));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"", "worlds: []", "worlds: [custom, custom]"})
     void migrateLegacyWhitelistWithoutChangingAccess(String raw) throws Exception
     {

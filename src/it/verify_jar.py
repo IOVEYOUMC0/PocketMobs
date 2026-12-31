@@ -16,7 +16,7 @@ def verify(path):
     version = ET.parse(ROOT / "pom.xml").findtext("{*}version")
     required = {"plugin.yml", "balls.yml", "config.yml", "lang/zh.yml", "lang/en.yml",
                 "META-INF/LICENSE-adventure.txt", "META-INF/LICENSE-examination.txt",
-                BASE + "Main.class", BASE + "internal/nbt/BinaryTagIO.class",
+                BASE + "Main.class", BASE + "storage/MobStore.class", BASE + "internal/nbt/BinaryTagIO.class",
                 BASE + "internal/examination/Examinable.class"}
     with zipfile.ZipFile(path) as jar:
         names = jar.namelist()
