@@ -4,7 +4,7 @@ main: dev.lone.pocketmobs.Main
 api-version: '1.21.5'
 folia-supported: true
 description: A plugin that allows players to catch and store mobs in special balls
-authors: [LoneDev,HuiDu_OwO]
+authors: [ LoneDev,HuiDu_OwO ]
 softdepend:
   - Vault
   - Essentials
@@ -15,7 +15,7 @@ commands:
   pocketmob:
     description: Main command for PocketMobs plugin
     usage: /<command> [get|give|reload|recipes|debug] [args]
-    aliases: [pocketmobs, pmob, pmobs]
+    aliases: [ pocketmobs, pmob, pmobs ]
 permissions:
   # Admin subcommands — op-only by default.
   pocketmob.admin.get:

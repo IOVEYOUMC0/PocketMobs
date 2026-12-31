@@ -6,19 +6,17 @@ import org.bukkit.entity.AbstractHorse;
 import org.bukkit.entity.Horse;
 import org.bukkit.inventory.ItemStack;
 
-final class CaughtMobHorseSupport
-{
-    private CaughtMobHorseSupport() {}
+final class CaughtMobHorseSupport {
+    private CaughtMobHorseSupport() {
+    }
 
-    static void saveHorseData(CaughtMob mob, AbstractHorse horse)
-    {
+    static void saveHorseData(CaughtMob mob, AbstractHorse horse) {
         StringBuilder data = new StringBuilder();
         if (horse.isTamed()) data.append("tamed:true;");
         ItemStack saddle = horse.getInventory().getSaddle();
         if (saddle != null && !saddle.isEmpty()) data.append("saddled:true;");
 
-        if (horse instanceof Horse h)
-        {
+        if (horse instanceof Horse h) {
             data.append("color:").append(h.getColor().name()).append(';');
             data.append("style:").append(h.getStyle().name()).append(';');
             ItemStack armor = h.getInventory().getArmor();

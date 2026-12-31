@@ -10,14 +10,13 @@ import java.lang.reflect.Method;
 import java.util.Optional;
 
 /** MyPet-managed mobs must stay with their plugin, even if the thrower owns them. */
-public final class PetProtection
-{
+public final class PetProtection {
     private static final ProtectionHook<MyPet> MY_PET = new ProtectionHook<>("MyPet", MyPet::bind);
 
-    private PetProtection() {}
+    private PetProtection() {
+    }
 
-    public static String rejection(Settings settings, Player player, Mob mob)
-    {
+    public static String rejection(Settings settings, Player player, Mob mob) {
         if (settings.blockOtherPlayersPets && belongsToOther(player, mob))
             return "cant-catch-tamed-pet";
         if (settings.blockPetPluginPets && isPetPluginMob(mob))
@@ -25,47 +24,36 @@ public final class PetProtection
         return null;
     }
 
-    public static boolean belongsToOther(Player player, Mob mob)
-    {
+    public static boolean belongsToOther(Player player, Mob mob) {
         if (mob instanceof Tameable tameable && tameable.isTamed()
                 && !player.getUniqueId().equals(tameable.getOwnerUniqueId())) return true;
         return mob.isLeashed() && mob.getLeashHolder() instanceof Player holder
                 && !player.getUniqueId().equals(holder.getUniqueId());
     }
 
-    public static boolean isPetPluginMob(Entity entity)
-    {
+    public static boolean isPetPluginMob(Entity entity) {
         return entity != null && !MY_PET.allows(api -> api.canCatch(entity));
     }
 
-    record MyPet(Class<?> marker, Method manager, Method petFromEntity)
-    {
-        static MyPet bind(ClassLoader loader) throws ReflectiveOperationException
-        {
+    record MyPet(Class<?> marker, Method manager, Method petFromEntity) {
+        static MyPet bind(ClassLoader loader) throws ReflectiveOperationException {
             Class<?> marker = null;
-            try
-            {
+            try {
                 marker = loader.loadClass("de.Keyle.MyPet.api.entity.MyPetBukkitEntity");
-            }
-            catch (ClassNotFoundException ignored)
-            {
+            } catch (ClassNotFoundException ignored) {
                 // MyPet 4 uses a manager lookup in place of the 3.x entity interface.
             }
-            try
-            {
+            try {
                 Method manager = loader.loadClass("de.Keyle.MyPet.MyPetApi").getMethod("getPetManager");
                 Method lookup = manager.getReturnType().getMethod("getPetFromEntity", Entity.class);
                 return new MyPet(marker, manager, lookup);
-            }
-            catch (ReflectiveOperationException ex)
-            {
+            } catch (ReflectiveOperationException ex) {
                 if (marker == null) throw ex;
                 return new MyPet(marker, null, null);
             }
         }
 
-        boolean canCatch(Entity entity) throws ReflectiveOperationException
-        {
+        boolean canCatch(Entity entity) throws ReflectiveOperationException {
             if (marker != null && marker.isInstance(entity)) return false;
             if (manager == null) return true;
             Object pets = manager.invoke(null);

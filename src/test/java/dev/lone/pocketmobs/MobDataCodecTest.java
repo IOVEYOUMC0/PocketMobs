@@ -11,24 +11,20 @@ import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class MobDataCodecTest
-{
+class MobDataCodecTest {
     private static final String ID = "minecraft:pig";
     private static final String OLD = "{id:'minecraft:pig',ArmorItems:[],HandItems:[],Health:5.5f,CustomName:'中文'}";
 
-    private static byte[] oldBytes() throws IOException
-    {
+    private static byte[] oldBytes() throws IOException {
         return MobDataCodec.encodeAt(MobDataCodec.legacy(OLD, ID, 4325), 2056.5, 90, -1032.5);
     }
 
-    private static boolean valid(byte[] data, String type, int version)
-    {
+    private static boolean valid(byte[] data, String type, int version) {
         return MobDataCodec.decode(data, type, version) != null;
     }
 
     @Test
-    void convertsUnversionedEquipmentFormatAndPreservesTags() throws IOException
-    {
+    void convertsUnversionedEquipmentFormatAndPreservesTags() throws IOException {
         byte[] bytes = oldBytes();
         assertTrue(valid(bytes, ID, 4189));
         var tag = BinaryTagIO.reader().read(new ByteArrayInputStream(bytes), BinaryTagIO.Compression.GZIP);
@@ -41,8 +37,7 @@ class MobDataCodecTest
     }
 
     @Test
-    void onlyPatchesTheKnownLegacySchema() throws IOException
-    {
+    void onlyPatchesTheKnownLegacySchema() throws IOException {
         assertEquals(4325, MobDataCodec.legacy("{id:'minecraft:pig',equipment:{}}", ID, 4325).getInt("DataVersion"));
         assertEquals(4325, MobDataCodec.legacy("{id:'minecraft:pig',CustomName:'ArmorItems HandItems'}", ID, 4325)
                 .getInt("DataVersion"));
@@ -53,8 +48,7 @@ class MobDataCodecTest
     }
 
     @Test
-    void nativeDataMustMatchBothTypeAndVersion() throws IOException
-    {
+    void nativeDataMustMatchBothTypeAndVersion() throws IOException {
         byte[] bytes = oldBytes();
         assertFalse(valid(bytes, "minecraft:horse", 4189));
         assertFalse(valid(bytes, ID, 4190));
@@ -65,8 +59,7 @@ class MobDataCodecTest
     }
 
     @Test
-    void rejectIncompleteAndCorruptGzip() throws IOException
-    {
+    void rejectIncompleteAndCorruptGzip() throws IOException {
         byte[] bytes = oldBytes();
         assertFalse(valid(Arrays.copyOf(bytes, bytes.length - 1), ID, 4189));
         bytes[bytes.length - 8] ^= 1;
@@ -74,8 +67,7 @@ class MobDataCodecTest
     }
 
     @Test
-    void compressedLimitAloneIsInsufficient() throws IOException
-    {
+    void compressedLimitAloneIsInsufficient() throws IOException {
         var tag = CompoundBinaryTag.builder().putString("id", ID).putInt("DataVersion", 4189)
                 .putByteArray("payload", new byte[Constants.MAX_UNCOMPRESSED_SIZE + 1]).build();
         var out = new ByteArrayOutputStream();

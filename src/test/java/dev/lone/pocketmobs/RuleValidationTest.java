@@ -9,8 +9,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class RuleValidationTest
-{
+class RuleValidationTest {
     @ParameterizedTest
     @ValueSource(strings = {"worlds: world", "worlds: [1]", "worlds: [' ']", "config-version: '3'",
             "keep-entity-uuid: sometimes", "logic: {craft: {enabled: 1}}",
@@ -18,8 +17,7 @@ class RuleValidationTest
             "world-filter: {blacklist: {worlds: ['']}}", "world-filter: {whitelist: {worlds: world}}",
             "logic: {catch-protection: {block-other-players-pets: 0}}",
             "logic: {catch-protection: {block-pet-plugin-pets: 'false'}}"})
-    void invalidSettingsAreNotSilentlyApplied(String raw) throws Exception
-    {
+    void invalidSettingsAreNotSilentlyApplied(String raw) throws Exception {
         var yaml = new YamlConfiguration();
         yaml.loadFromString(raw);
         assertThrows(IllegalArgumentException.class, () -> Settings.validate(yaml));
@@ -29,24 +27,21 @@ class RuleValidationTest
     @ValueSource(strings = {"storage: item", "storage: []", "storage: {mode: true}", "storage: {mode: 1}",
             "storage: {mode: [server]}", "storage: {mode: {}}", "storage: {mode: ''}",
             "storage: {mode: '   '}", "storage: {mode: database}"})
-    void invalidStorageSettingsAreRejected(String raw) throws Exception
-    {
+    void invalidStorageSettingsAreRejected(String raw) throws Exception {
         var yaml = new YamlConfiguration();
         yaml.loadFromString(raw);
         assertThrows(IllegalArgumentException.class, () -> Settings.validate(yaml));
     }
 
     @Test
-    void storageModeRequiresAnActualString()
-    {
+    void storageModeRequiresAnActualString() {
         var yaml = new YamlConfiguration();
         yaml.set("storage.mode", new StringBuilder("server"));
         assertThrows(IllegalArgumentException.class, () -> Settings.validate(yaml));
     }
 
     @Test
-    void storageDefaultsToItemAndAcceptsBothModes()
-    {
+    void storageDefaultsToItemAndAcceptsBothModes() {
         var yaml = new YamlConfiguration();
         assertEquals(Settings.StorageMode.ITEM, Settings.storageMode(yaml));
         yaml.createSection("storage");
@@ -59,8 +54,7 @@ class RuleValidationTest
 
     @ParameterizedTest
     @ValueSource(strings = {"", "worlds: []", "worlds: [custom, custom]"})
-    void migrateLegacyWhitelistWithoutChangingAccess(String raw) throws Exception
-    {
+    void migrateLegacyWhitelistWithoutChangingAccess(String raw) throws Exception {
         var yaml = new YamlConfiguration();
         yaml.loadFromString(raw);
         Settings.migrate(yaml, 3);
@@ -77,8 +71,7 @@ class RuleValidationTest
     }
 
     @Test
-    void nestedFilterPreservesExplicitEmptyWhitelistAndBlacklistTakesPrecedence()
-    {
+    void nestedFilterPreservesExplicitEmptyWhitelistAndBlacklistTakesPrecedence() {
         var yaml = new YamlConfiguration();
         yaml.set("world-filter.whitelist.enabled", true);
         yaml.set("world-filter.whitelist.worlds", List.of());
@@ -103,16 +96,14 @@ class RuleValidationTest
     @ParameterizedTest
     @ValueSource(strings = {"catch-success: -1", "catch-success: 101", "catch-success: .nan", "catch-success: '50%'",
             "blacklisted-entities: WITHER", "catchable-entities: [2]", "max-usages: 0", "unlimited-usages: 'no'"})
-    void invalidRulesAreRejected(String raw) throws Exception
-    {
+    void invalidRulesAreRejected(String raw) throws Exception {
         var yaml = new YamlConfiguration();
         yaml.loadFromString(raw);
         assertThrows(IllegalArgumentException.class, () -> BallsManager.validateRules(yaml));
     }
 
     @Test
-    void allowEmptyWorldListAndFractionalChance()
-    {
+    void allowEmptyWorldListAndFractionalChance() {
         var settings = new YamlConfiguration();
         settings.set("worlds", List.of());
         settings.set("logic.craft.enabled", false);

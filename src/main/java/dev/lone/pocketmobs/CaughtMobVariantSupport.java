@@ -1,41 +1,20 @@
 package dev.lone.pocketmobs;
 
-import org.bukkit.entity.Axolotl;
-import org.bukkit.entity.Cat;
-import org.bukkit.entity.Chicken;
-import org.bukkit.entity.Cow;
-import org.bukkit.entity.Entity;
-import org.bukkit.entity.Fox;
-import org.bukkit.entity.Frog;
-import org.bukkit.entity.Llama;
-import org.bukkit.entity.MushroomCow;
-import org.bukkit.entity.Panda;
-import org.bukkit.entity.Parrot;
-import org.bukkit.entity.Pig;
-import org.bukkit.entity.Rabbit;
-import org.bukkit.entity.Salmon;
-import org.bukkit.entity.Sheep;
-import org.bukkit.entity.Sittable;
-import org.bukkit.entity.Tameable;
-import org.bukkit.entity.TropicalFish;
-import org.bukkit.entity.Wolf;
+import org.bukkit.entity.*;
 
 /** Compact, display-only traits. The native payload remains the authority for release. */
-final class CaughtMobVariantSupport
-{
-    private CaughtMobVariantSupport() {}
+final class CaughtMobVariantSupport {
+    private CaughtMobVariantSupport() {
+    }
 
-    static void saveVariantData(CaughtMob mob, Entity entity)
-    {
+    static void saveVariantData(CaughtMob mob, Entity entity) {
         StringBuilder data = new StringBuilder();
-        if (entity instanceof Tameable pet && pet.isTamed() && mob.horseData == null)
-        {
+        if (entity instanceof Tameable pet && pet.isTamed() && mob.horseData == null) {
             data.append("tamed:true;");
             if (pet instanceof Sittable sitter && sitter.isSitting()) data.append("sitting:true;");
         }
 
-        String variant = switch (entity)
-        {
+        String variant = switch (entity) {
             case Cat cat -> {
                 if (cat.isTamed()) data.append("collar:").append(cat.getCollarColor().name()).append(';');
                 yield cat.getCatType().getKey().getKey();

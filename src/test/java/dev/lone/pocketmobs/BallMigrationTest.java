@@ -10,15 +10,12 @@ import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class BallMigrationTest
-{
+class BallMigrationTest {
     @Test
-    void v1MigrationOnlyAddsMissingLoreToExistingBundledBalls() throws Exception
-    {
+    void v1MigrationOnlyAddsMissingLoreToExistingBundledBalls() throws Exception {
         var defaults = new YamlConfiguration();
         try (var reader = new InputStreamReader(Objects.requireNonNull(getClass().getResourceAsStream("/balls.yml")),
-                StandardCharsets.UTF_8))
-        {
+                StandardCharsets.UTF_8)) {
             defaults.load(reader);
         }
         assertEquals(2, defaults.getInt("balls-config-version"));
@@ -45,8 +42,7 @@ class BallMigrationTest
     }
 
     @Test
-    void malformedLoreDoesNotSilentlyFallBack() throws Exception
-    {
+    void malformedLoreDoesNotSilentlyFallBack() throws Exception {
         var ball = new YamlConfiguration();
         ball.loadFromString("lore: 5");
         assertThrows(IllegalArgumentException.class, () -> BallsManager.validateRules(ball));

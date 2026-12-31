@@ -14,15 +14,12 @@ import org.bukkit.entity.Entity;
  * keeps the rest of the plugin free of the legacy {@code Bukkit.getScheduler()}
  * calls that throw {@code UnsupportedOperationException} on Folia.
  */
-public final class Sched
-{
-    private Sched()
-    {
+public final class Sched {
+    private Sched() {
     }
 
     /** Run a one-shot task on the global region (next tick). */
-    public static void runGlobal(Runnable task)
-    {
+    public static void runGlobal(Runnable task) {
         Bukkit.getGlobalRegionScheduler().run(Main.inst, t -> task.run());
     }
 
@@ -32,14 +29,12 @@ public final class Sched
      * @param run     executed if the entity is still alive on its owning thread
      * @param retired executed instead if the entity has been removed (may be null)
      */
-    public static void runAtEntity(Entity entity, Runnable run, Runnable retired)
-    {
+    public static void runAtEntity(Entity entity, Runnable run, Runnable retired) {
         if (!entity.getScheduler().execute(Main.inst, run, retired, 1L) && retired != null) retired.run();
     }
 
     /** Run a task on the thread that owns the region containing {@code location}. */
-    public static void runAtRegion(Location location, Runnable task)
-    {
+    public static void runAtRegion(Location location, Runnable task) {
         Bukkit.getRegionScheduler().run(Main.inst, location, t -> task.run());
     }
 }

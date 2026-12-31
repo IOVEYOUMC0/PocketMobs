@@ -22,26 +22,19 @@ import org.bukkit.plugin.PluginManager;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 
 /** A reload builds a new catalog. Region threads may finish operations on the old one. */
-public final class BallsManager
-{
+public final class BallsManager {
     private static final int BALLS_CONFIG_VERSION = 2;
     private static final List<String> LORE_KEYS = List.of("lore", "filled-lore");
-    private final Main plugin;
     public final List<Ball> balls;
+    private final Main plugin;
     private final Map<String, Ball> byName;
     private final List<Permission> addedPermissions = new ArrayList<>();
     private final List<NamespacedKey> addedRecipes = new ArrayList<>();
 
-    BallsManager(Main plugin, CustomConfigFile settings, CustomConfigFile lang)
-    {
+    BallsManager(Main plugin, CustomConfigFile settings, CustomConfigFile lang) {
         this.plugin = plugin;
         CustomConfigFile file = new CustomConfigFile(plugin, "balls");
         ConfigurationSection section = file.getConfig().getConfigurationSection("balls");
@@ -60,8 +53,7 @@ public final class BallsManager
             defaults.put(name, effect(settings.getConfig(), "default.ball.effects." + name, null));
 
         Map<String, Ball> entries = new LinkedHashMap<>();
-        for (String key : section.getKeys(false))
-        {
+        for (String key : section.getKeys(false)) {
             ConfigurationSection cfg = section.getConfigurationSection(key);
             if (cfg == null || key.isBlank() || key.length() > Constants.MAX_BALL_NAME_LENGTH)
                 throw new IllegalArgumentException("Invalid ball definition '" + key + "' in balls.yml");
@@ -73,8 +65,7 @@ public final class BallsManager
             Ball ball = new Ball(key, HeadUtils.normalizeTextureReference(cfg.getString("head-texture")));
             String materialName = cfg.getString("item-material", "PLAYER_HEAD");
             Material material = Material.matchMaterial(materialName);
-            if (material == null || !material.isItem() || material.isAir())
-            {
+            if (material == null || !material.isItem() || material.isAir()) {
                 plugin.getLogger().warning("Invalid material '" + materialName + "' for " + key + ", using PLAYER_HEAD.");
                 material = Material.PLAYER_HEAD;
             }
@@ -83,16 +74,14 @@ public final class BallsManager
             ball.setDisplayName("§r" + CustomConfigFile.renderColors(cfg.getString("display-name", key)));
             ball.setConfiguredLore(cfg.getStringList("lore"));
             ball.setConfiguredFilledLore(cfg.getStringList("filled-lore"));
-            if (settings.getBoolean("logic.buy.enabled") && Main.economy != null && cfg.getBoolean("buy.enabled"))
-            {
+            if (settings.getBoolean("logic.buy.enabled") && Main.economy != null && cfg.getBoolean("buy.enabled")) {
                 double price = cfg.getDouble("buy.price");
                 int amount = cfg.getInt("buy.amount");
-                if (Double.isFinite(price) && price > 0 && amount >= 1 && amount <= Constants.MAX_COMMAND_AMOUNT)
-                {
+                if (Double.isFinite(price) && price > 0 && amount >= 1 && amount <= Constants.MAX_COMMAND_AMOUNT) {
                     ball.setBuyPrice(price);
                     ball.buyAmount = amount;
-                }
-                else plugin.getLogger().warning("Invalid buy.price or buy.amount for " + key + ", purchase disabled.");
+                } else
+                    plugin.getLogger().warning("Invalid buy.price or buy.amount for " + key + ", purchase disabled.");
             }
 
             cfg.getStringList("catchable-entities").forEach(ball::addCatchableEntity);
@@ -109,40 +98,33 @@ public final class BallsManager
             ball.initLore(lang);
 
             if (settings.getBoolean("logic.craft.enabled", true) && cfg.getBoolean("craft-recipe.enabled"))
-                prepareRecipe(ball, cfg.getConfigurationSection("craft-recipe"));
+                prepareRecipe(ball, Objects.requireNonNull(cfg.getConfigurationSection("craft-recipe")));
             entries.put(key, ball);
         }
         balls = List.copyOf(entries.values());
         byName = Map.copyOf(entries);
-        if (version < BALLS_CONFIG_VERSION)
-        {
+        if (version < BALLS_CONFIG_VERSION) {
             file.getConfig().set("balls-config-version", BALLS_CONFIG_VERSION);
             file.save();
             plugin.getLogger().info("Migrated balls.yml from v" + version + " to v" + BALLS_CONFIG_VERSION);
         }
     }
 
-    private static ConfigurationSection bundledBalls(Main plugin)
-    {
+    private static ConfigurationSection bundledBalls(Main plugin) {
         var stream = plugin.getResource("balls.yml");
         if (stream == null) throw new IllegalStateException("Missing bundled balls.yml");
-        try (var reader = new InputStreamReader(stream, StandardCharsets.UTF_8))
-        {
+        try (var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
             YamlConfiguration defaults = new YamlConfiguration();
             defaults.load(reader);
             return defaults.getConfigurationSection("balls");
-        }
-        catch (IOException | InvalidConfigurationException e)
-        {
+        } catch (IOException | InvalidConfigurationException e) {
             throw new IllegalStateException("Cannot read bundled balls.yml", e);
         }
     }
 
     // V2 only adds lore. Never restore removed balls, recipes or rules from the bundled file.
-    static void migrateLore(ConfigurationSection balls, ConfigurationSection defaults)
-    {
-        for (String id : balls.getKeys(false))
-        {
+    static void migrateLore(ConfigurationSection balls, ConfigurationSection defaults) {
+        for (String id : balls.getKeys(false)) {
             ConfigurationSection target = balls.getConfigurationSection(id);
             ConfigurationSection source = defaults.getConfigurationSection(id);
             if (target == null || source == null) continue;
@@ -152,8 +134,7 @@ public final class BallsManager
         }
     }
 
-    static void validateRules(ConfigurationSection cfg)
-    {
+    static void validateRules(ConfigurationSection cfg) {
         for (String key : LORE_KEYS)
             if (cfg.contains(key) && (!cfg.isList(key) || cfg.getList(key, List.of()).stream()
                     .anyMatch(entry -> !(entry instanceof String))))
@@ -173,33 +154,27 @@ public final class BallsManager
             throw new IllegalArgumentException(cfg.getCurrentPath() + ".max-usages must be a positive integer.");
     }
 
-    private BallEffect effect(ConfigurationSection cfg, String path, BallEffect fallback)
-    {
+    private BallEffect effect(ConfigurationSection cfg, String path, BallEffect fallback) {
         if (fallback != null && !cfg.isConfigurationSection(path)) return fallback;
-        try
-        {
+        try {
             String particle = path + ".particle.";
             String sound = path + ".sound.";
             ParticleData particles = fallback != null && !cfg.contains(path + ".particle") ? fallback.particleData()
                     : new ParticleData(cfg.getString(particle + "name", "FLAME"), cfg.getInt(particle + "amount", 10),
-                            cfg.getString(particle + "color"));
+                    cfg.getString(particle + "color"));
             SoundData audio = fallback != null && !cfg.contains(path + ".sound") ? fallback.soundData()
                     : new SoundData(cfg.getString(sound + "name", "ENTITY_EXPERIENCE_ORB_PICKUP"),
-                            (float) cfg.getDouble(sound + "volume", 1), (float) cfg.getDouble(sound + "pitch", 1));
+                    (float) cfg.getDouble(sound + "volume", 1), (float) cfg.getDouble(sound + "pitch", 1));
             return new BallEffect(particles, audio);
-        }
-        catch (IllegalArgumentException e)
-        {
+        } catch (IllegalArgumentException e) {
             plugin.getLogger().warning("Invalid effect " + cfg.getCurrentPath() + "." + path + ": " + e.getMessage());
             return fallback != null ? fallback : new BallEffect(new ParticleData("FLAME", 10),
                     new SoundData("ENTITY_EXPERIENCE_ORB_PICKUP", 1, 1));
         }
     }
 
-    private void prepareRecipe(Ball ball, ConfigurationSection cfg)
-    {
-        try
-        {
+    private void prepareRecipe(Ball ball, ConfigurationSection cfg) {
+        try {
             ItemStack result = ball.getItemStack();
             int amount = cfg.getInt("amount", 1);
             if (amount < 1 || amount > result.getMaxStackSize())
@@ -212,8 +187,7 @@ public final class BallsManager
             ConfigurationSection ingredients = cfg.getConfigurationSection("ingredients");
             String symbols = String.join("", shape).replace(" ", "");
             if (ingredients == null || symbols.isEmpty()) throw new IllegalArgumentException("missing ingredients");
-            for (char symbol : symbols.toCharArray())
-            {
+            for (char symbol : symbols.toCharArray()) {
                 String name = ingredients.getString(Character.toString(symbol));
                 Material ingredient = name == null ? null : Material.matchMaterial(name);
                 if (ingredient == null || !ingredient.isItem() || ingredient.isAir())
@@ -221,24 +195,18 @@ public final class BallsManager
                 recipe.setIngredient(symbol, ingredient);
             }
             ball.setRecipe(recipe);
-        }
-        catch (IllegalArgumentException e)
-        {
+        } catch (IllegalArgumentException e) {
             plugin.getLogger().warning("Skipping recipe for " + ball.name + ": " + e.getMessage());
         }
     }
 
     /** Invoked on the global thread only after all three files have been parsed. */
-    void activate()
-    {
+    void activate() {
         PluginManager manager = Bukkit.getPluginManager();
-        for (Ball ball : balls)
-        {
-            for (String prefix : List.of(Constants.Permissions.USER_CRAFT, Constants.Permissions.USER_BUY))
-            {
+        for (Ball ball : balls) {
+            for (String prefix : List.of(Constants.Permissions.USER_CRAFT, Constants.Permissions.USER_BUY)) {
                 String node = prefix + "." + ball.name;
-                if (manager.getPermission(node) == null)
-                {
+                if (manager.getPermission(node) == null) {
                     Permission permission = new Permission(node, PermissionDefault.TRUE);
                     manager.addPermission(permission);
                     addedPermissions.add(permission);
@@ -251,8 +219,7 @@ public final class BallsManager
         }
     }
 
-    void cleanup()
-    {
+    void cleanup() {
         for (NamespacedKey recipe : addedRecipes) Bukkit.removeRecipe(recipe);
         addedRecipes.clear();
         PluginManager manager = Bukkit.getPluginManager();
@@ -261,39 +228,35 @@ public final class BallsManager
         addedPermissions.clear();
     }
 
-    public boolean exists(String name) { return byKey(name) != null; }
+    public boolean exists(String name) {
+        return byKey(name) != null;
+    }
 
-    public ItemStack getOriginalItemStack(String name)
-    {
+    public ItemStack getOriginalItemStack(String name) {
         Ball ball = byKey(name);
         return ball == null ? null : ball.getItemStack();
     }
 
-    public Ball byItemStack(ItemStack stack)
-    {
+    public Ball byItemStack(ItemStack stack) {
         return byKey(Ball.getName(stack));
     }
 
-    public Ball byKey(String name)
-    {
+    public Ball byKey(String name) {
         return name == null ? null : byName.get(name);
     }
 
-    public List<String> getKeys(String partial)
-    {
+    public List<String> getKeys(String partial) {
         return balls.stream().map(ball -> ball.name).filter(name -> name.toLowerCase(Locale.ROOT).contains(partial)).toList();
     }
 
     /** Nine slots in row order, including the empty cells of non-square patterns. */
-    public List<ItemStack> getRecipeItems(ItemStack stack)
-    {
+    public List<ItemStack> getRecipeItems(ItemStack stack) {
         Ball ball = byItemStack(stack);
         if (ball == null || ball.recipe == null) return null;
         Map<Character, RecipeChoice> ingredients = ball.recipe.getChoiceMap();
         String[] shape = ball.recipe.getShape();
         List<ItemStack> items = new ArrayList<>(9);
-        for (int i = 0; i < 9; i++)
-        {
+        for (int i = 0; i < 9; i++) {
             int row = i / 3, col = i % 3;
             char symbol = row < shape.length && col < shape[row].length() ? shape[row].charAt(col) : ' ';
             items.add(ingredients.get(symbol) instanceof RecipeChoice.MaterialChoice choice
